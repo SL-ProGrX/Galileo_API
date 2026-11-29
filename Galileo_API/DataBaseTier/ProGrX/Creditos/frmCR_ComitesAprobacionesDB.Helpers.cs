@@ -10,101 +10,6 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
 {
     public partial class FrmCrComitesAprobacionesDB
     {
-        private static string QuerySolicitudes(CrComitesAprobacionesSolicitudRequest request)
-        {
-            var estado = EstadoSql("R.ESTADOSOL", request.estado);
-            var linea = @"
-                and (
-                    isnull((select top 1 LINEA_FILTRA from COMITES where ID_COMITE = R.ID_COMITE),0) = 0
-                    or R.CODIGO in (select CODIGO from CRD_COMITES_LINEAS where ID_COMITE = R.ID_COMITE)
-                )";
-
-            return $@"
-                select
-                    R.ID_COMITE as id_comite,
-                    dbo.fxSemaforo(R.ID_SOLICITUD,R.ID_COMITE,'S') as semaforo,
-                    cast(R.ID_SOLICITUD as varchar(30)) as expediente,
-                    R.USERREC as usuario,
-                    rtrim(isnull(R.CEDULA,'')) as cedula,
-                    rtrim(isnull(S.NOMBRE,'')) as nombre,
-                    rtrim(isnull(R.CODIGO,'')) as codigo,
-                    isnull(R.MONTOSOL,0) as monto,
-                    isnull(R.CUOTA,0) as cuota,
-                    isnull(R.PLAZO,0) as plazo,
-                    isnull(R.INT,0) as tasa,
-                    case R.ESTADOSOL when 'R' then 'Recibido' when 'P' then 'Pendiente' else R.ESTADOSOL end as estado,
-                    R.FECHASOL as fecha,
-                    rtrim(isnull(R.GARANTIA,'')) as garantia,
-                    rtrim(isnull(Gt.DESCRIPCION,'')) as garantia_desc
-                from REG_CREDITOS R
-                inner join SOCIOS S on S.CEDULA = R.CEDULA
-                inner join CRD_COMITES_RNG_GARANTIA G on G.COD_GARANTIA = R.GARANTIA and G.ID_COMITE = R.ID_COMITE
-                inner join CRD_GARANTIA_TIPOS Gt on R.GARANTIA = Gt.GARANTIA
-                where (@id_comite = 0 or R.ID_COMITE = @id_comite)
-                  and R.MONTOSOL between G.RNG_INICIO and G.RNG_CORTE
-                  and R.FECHASOL between @FechaInicio and @FechaCorte
-                  {estado}
-                  and dbo.fxCRDTagAprobacion(R.ID_SOLICITUD) = 0
-                  {linea}
-                order by R.FECHASOL;";
-        }
-
-        private static string QueryEstudios(CrComitesAprobacionesSolicitudRequest request)
-        {
-            var estado = EstadoEstudioSql(request.estado);
-            return $@"
-                select
-                    P.ID_COMITE as id_comite,
-                    dbo.fxSemaforo(P.COD_PREANALISIS,P.ID_COMITE,'P') as semaforo,
-                    cast(P.COD_PREANALISIS as varchar(30)) as expediente,
-                    P.USUARIO as usuario,
-                    rtrim(isnull(P.CEDULA,'')) as cedula,
-                    rtrim(isnull(S.NOMBRE,'')) as nombre,
-                    rtrim(isnull(P.COD_LINEA,'')) as codigo,
-                    isnull(P.MONTO,0) as monto,
-                    isnull(P.CUOTA,0) as cuota,
-                    isnull(P.PLAZO,0) as plazo,
-                    isnull(P.TASA,0) as tasa,
-                    case P.ESTADO when 'R' then 'Recibido' when 'P' then 'Pendiente' else P.ESTADO end as estado,
-                    P.FECHA_CREACION as fecha,
-                    rtrim(isnull(P.GARANTIA,'')) as garantia,
-                    rtrim(isnull(Gt.DESCRIPCION,'')) as garantia_desc
-                from CRD_PREA_PREANALISIS P
-                inner join SOCIOS S on S.CEDULA = P.CEDULA
-                inner join CRD_COMITES_RNG_GARANTIA G on G.COD_GARANTIA = P.GARANTIA and G.ID_COMITE = P.ID_COMITE
-                inner join CRD_GARANTIA_TIPOS Gt on P.GARANTIA = Gt.GARANTIA
-                where P.TIPO_PREANALISIS = 'E'
-                  and (@id_comite = 0 or P.ID_COMITE = @id_comite)
-                  and P.MONTO between G.RNG_INICIO and G.RNG_CORTE
-                  and P.FECHA_CREACION between @FechaInicio and @FechaCorte
-                  {estado}
-                  and (
-                    isnull((select top 1 LINEA_FILTRA from COMITES where ID_COMITE = P.ID_COMITE),0) = 0
-                    or P.COD_LINEA in (select CODIGO from CRD_COMITES_LINEAS where ID_COMITE = P.ID_COMITE)
-                  )
-                order by P.FECHA_CREACION;";
-        }
-
-        private static string EstadoSql(string campo, string estado)
-        {
-            return estado switch
-            {
-                "Recibida" => $"and {campo} = 'R'",
-                "Pendiente" => $"and {campo} = 'P'",
-                _ => $"and {campo} in ('P','R')"
-            };
-        }
-
-        private static string EstadoEstudioSql(string estado)
-        {
-            return estado switch
-            {
-                "Recibida" => "and P.ESTADO = 'R'",
-                "Pendiente" => "and P.ESTADO = 'P' and P.COD_ESTADO_V2 in ('PRCO2','PRCO')",
-                _ => "and (P.ESTADO = 'R' or (P.ESTADO = 'P' and P.COD_ESTADO_V2 in ('PRCO2','PRCO')))"
-            };
-        }
-
         private static ErrorDto ValidarFiltrosSolicitud(CrComitesAprobacionesSolicitudRequest request)
         {
             if (request == null || request.id_comite < 0)
@@ -118,6 +23,67 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
             }
 
             return DbHelper.OkResponse(string.Empty);
+        }
+
+        private static CrComitesAprobacionesSolicitud MapSolicitudConsulta(IDictionary<string, object> datos)
+        {
+            return new CrComitesAprobacionesSolicitud
+            {
+                id_comite = EnteroConsulta(datos, "ID_COMITE"),
+                semaforo = TextoConsulta(datos, "SEMAFORO"),
+                expediente = TextoConsulta(datos, "EXPEDIENTE", "ESTUDIO", "OPERACION", "ID_SOLICITUD", "COD_PREANALISIS"),
+                usuario = TextoConsulta(datos, "USUARIO", "USERREC"),
+                cedula = TextoConsulta(datos, "CEDULA", "IDENTIFICACION"),
+                nombre = TextoConsulta(datos, "NOMBRE"),
+                codigo = TextoConsulta(datos, "CODIGO", "LINEA", "COD_LINEA"),
+                monto = DecimalConsulta(datos, "MONTO", "MONTOSOL"),
+                cuota = DecimalConsulta(datos, "CUOTA"),
+                plazo = EnteroConsulta(datos, "PLAZO"),
+                tasa = DecimalConsulta(datos, "TASA", "INT"),
+                estado = TextoConsulta(datos, "ESTADO"),
+                fecha = FechaConsulta(datos, "FECHA", "FECHASOL", "FECHA_CREACION"),
+                garantia = TextoConsulta(datos, "GARANTIA", "COD_GARANTIA"),
+                garantia_desc = TextoConsulta(datos, "GARANTIA_DESC", "DESCRIPCION_GARANTIA", "GARANTIA_DESCRIPCION", "GARANTIA")
+            };
+        }
+
+        private static string TextoConsulta(IDictionary<string, object> datos, params string[] campos)
+        {
+            var valor = ValorConsulta(datos, campos);
+            return valor == null || valor == DBNull.Value
+                ? string.Empty
+                : Convert.ToString(valor)?.Trim() ?? string.Empty;
+        }
+
+        private static decimal DecimalConsulta(IDictionary<string, object> datos, params string[] campos)
+        {
+            var valor = ValorConsulta(datos, campos);
+            return valor == null || valor == DBNull.Value ? 0 : Convert.ToDecimal(valor);
+        }
+
+        private static int EnteroConsulta(IDictionary<string, object> datos, params string[] campos)
+        {
+            var valor = ValorConsulta(datos, campos);
+            return valor == null || valor == DBNull.Value ? 0 : Convert.ToInt32(valor);
+        }
+
+        private static DateTime? FechaConsulta(IDictionary<string, object> datos, params string[] campos)
+        {
+            var valor = ValorConsulta(datos, campos);
+            return valor == null || valor == DBNull.Value ? null : Convert.ToDateTime(valor);
+        }
+
+        private static object? ValorConsulta(IDictionary<string, object> datos, IEnumerable<string> campos)
+        {
+            foreach (var campo in campos)
+            {
+                if (TryGetCampo(datos, campo, out var valor))
+                {
+                    return valor;
+                }
+            }
+
+            return null;
         }
 
         // VB6 (sbDeudas_Load): spCrd_Comites_Caso_Deudas_Rsm cedula, estudioCredito

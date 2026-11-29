@@ -675,10 +675,12 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
 
         /// <summary>'E' expediente principal, 'S' sub-expediente (fiador). VB6:
         /// fxValidaDatos, línea ~11648 (fxSelectItemSubExpediente).</summary>
-        public string tipo_preanalisis { get; set; } = "E";
+        [System.Text.Json.Serialization.JsonRequired]
+        public string tipo_preanalisis { get; set; } = string.Empty;
 
         /// <summary>Código del expediente padre cuando tipo_preanalisis = 'S'.
         /// VB6: clsMensajes.cod_preanalisis_ref.</summary>
+        [System.Text.Json.Serialization.JsonRequired]
         public string cod_preanalisis_ref { get; set; } = string.Empty;
 
         [System.Text.Json.Serialization.JsonRequired]

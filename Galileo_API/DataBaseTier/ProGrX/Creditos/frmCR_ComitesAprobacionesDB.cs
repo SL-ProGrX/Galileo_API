@@ -281,20 +281,32 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
 
             try
             {
-                var sql = request.tipo_caso.Trim().Equals("S", StringComparison.OrdinalIgnoreCase)
-                    ? QuerySolicitudes(request)
-                    : QueryEstudios(request);
+                const string sql = @"
+                    exec dbo.spCrd_Comites_Casos_Consulta
+                        @IdComite,
+                        @Tipo,
+                        @Estado,
+                        @FechaInicio,
+                        @FechaCorte;";
 
-                var fechaCorte = request.fecha_corte.Date.AddDays(1).AddTicks(-1);
-                var lista = conn.Query<CrComitesAprobacionesSolicitud>(
+                var tipo = EsSolicitud(request.tipo_caso) ? "T" : "E";
+                var estado = string.IsNullOrWhiteSpace(request.estado)
+                    ? "T"
+                    : request.estado.Trim()[..1].ToUpperInvariant();
+                var fechaCorte = request.fecha_corte.Date.AddDays(1).AddSeconds(-1);
+                var lista = conn.Query(
                     sql,
                     new
                     {
-                        request.id_comite,
+                        IdComite = request.id_comite,
+                        Tipo = tipo,
+                        Estado = estado,
                         FechaInicio = request.fecha_inicio.Date,
                         FechaCorte = fechaCorte,
                     },
-                    commandTimeout: 15).ToList();
+                    commandTimeout: 15)
+                    .Select(row => MapSolicitudConsulta((IDictionary<string, object>)row))
+                    .ToList();
 
                 return DbHelper.CreateOkResponse(new CrComitesAprobacionesSolicitudesLista
                 {

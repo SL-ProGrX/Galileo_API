@@ -145,11 +145,18 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             string usuario,
             FrmPreaEstudiov2GuardarRequest request)
         {
-            var esSubExpediente = string.Equals(request.tipo_preanalisis, "S", StringComparison.OrdinalIgnoreCase)
-                && !string.IsNullOrWhiteSpace(request.cod_preanalisis_ref);
+            var tipoExpediente = request.tipo_preanalisis.Trim().ToUpperInvariant();
+            if (tipoExpediente != "E" && tipoExpediente != "S")
+            {
+                throw new InvalidOperationException("Debe indicar un tipo de preanalisis valido.");
+            }
 
-            var tipoExpediente = esSubExpediente ? "S" : "E";
-            var expedienteRef = esSubExpediente ? request.cod_preanalisis_ref.Trim() : null;
+            if (tipoExpediente == "S" && string.IsNullOrWhiteSpace(request.cod_preanalisis_ref))
+            {
+                throw new InvalidOperationException("Debe indicar el expediente maestro del sub expediente.");
+            }
+
+            var expedienteRef = tipoExpediente == "S" ? request.cod_preanalisis_ref.Trim() : null;
 
             var oficina = ObtenerOficinaTitular(connection, usuario);
             var edad = CalcularEdad(request.fecha_nacimiento);
