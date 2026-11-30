@@ -199,7 +199,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
                 StringComparison.OrdinalIgnoreCase);
 
             var coincideCliente = string.Equals(
-                clienteId?.Trim(),
+                clienteId.Trim(),
                 identificacionUsuario,
                 StringComparison.OrdinalIgnoreCase);
 
