@@ -3,7 +3,9 @@ using Galileo.DataBaseTier;
 using Galileo.Models;
 using Galileo.Models.ERROR;
 using Galileo.Models.ProGrX.Cajas;
+using Galileo.Models.Security;
 using Microsoft.Data.SqlClient;
+using Sinpe_TFT;
 using System.Data;
 namespace Galileo_API.DataBaseTier.ProGrX.Cajas
 {
@@ -11,11 +13,15 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
     {
         private readonly PortalDB _portalDb;
         private readonly MProGrXAuxiliarDB _AuxiliarDB;
-
+        private readonly MSecurityMainDb _Security_MainDB;
+        private readonly PerfilUsuarioDB _perfilUsuarioDB;
+        
         public FrmCajasSesionDb(IConfiguration config)
         {
             _portalDb = new PortalDB(config);
-            _AuxiliarDB = new MProGrXAuxiliarDB(config);
+            _AuxiliarDB = new MProGrXAuxiliarDB(config); 
+            _Security_MainDB = new MSecurityMainDb(config);
+            _perfilUsuarioDB = new PerfilUsuarioDB(config);
         }
 
         /// <summary>
@@ -162,29 +168,102 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
         }
 
         /// <summary>
+        /// Impide iniciar una sesion de Cajas para la identificacion del propio usuario
+        /// y registra el intento en bitacora.
+        /// </summary>
+        private ErrorDto? ValidarSesionPropia(
+            int codEmpresa, string usuario, string cedula, string clienteId)
+        {
+            if (string.IsNullOrWhiteSpace(usuario) || string.IsNullOrWhiteSpace(cedula))
+            {
+                return DbHelper.ErrorResponse(
+                    "Debe indicar el usuario y la identificaci&oacute;n para iniciar la sesi&oacute;n de Cajas.",
+                    -2);
+            }
+
+            var perfil = _perfilUsuarioDB.UsuarioPerfilConsultar(usuario);
+
+            if (perfil.Code != 0 || perfil.Result == null ||
+                string.IsNullOrWhiteSpace(perfil.Result.Identificacion))
+            {
+                return DbHelper.ErrorResponse(
+                    "No fue posible verificar la identificaci&oacute;n del usuario de sesión.",
+                    -2);
+            }
+
+            var identificacionUsuario = perfil.Result.Identificacion.Trim();
+
+            var coincideCedula = string.Equals(
+                cedula?.Trim(),
+                identificacionUsuario,
+                StringComparison.OrdinalIgnoreCase);
+
+            var coincideCliente = string.Equals(
+                clienteId?.Trim(),
+                identificacionUsuario,
+                StringComparison.OrdinalIgnoreCase);
+
+            if (!coincideCedula && !coincideCliente)
+            {
+                return null; // Puede continuar.
+            }
+
+            var registro = _Security_MainDB.Bitacora(new BitacoraInsertarDto
+            {
+                EmpresaId = codEmpresa,
+                Usuario = usuario,
+                Modulo = 5,
+                Movimiento = "BS",
+                DetalleMovimiento =
+                    $"Intento de registrar en Cajas movimientos a su favor. " +
+                    $"Usuario: {usuario}, Identificacion: {identificacionUsuario}"
+            });
+
+            if (registro.Code != 0)
+            {
+                return DbHelper.ErrorResponse(
+                    "Se bloque&oacute; el inicio de sesi&oacute;n, pero no fue posible registrar el intento en bit&aacute;cora.",
+                    -2);
+            }
+
+            return DbHelper.ErrorResponse(
+                "No se pueden realizar transacciones a su misma cuenta!",
+                -2);
+        }
+
+        /// <summary>
         /// Inicia la sesion de la caja
         /// </summary>
         /// <param name="codEmpresa"></param>
-        /// <param name="caja"></param>
         /// <param name="usuario"></param>
-        /// <param name="apertura"></param>
-        /// <param name="tipoId"></param>
-        /// <param name="cedula"></param>
-        /// <param name="nombre"></param>
+        /// <param name="request"></param>
         /// <returns></returns>
-        public ErrorDto Cajas_Sesion_Inicia(int codEmpresa, string caja, string usuario, int apertura, int tipoId, string cedula, string nombre)
+        public ErrorDto Cajas_Sesion_Inicia(int codEmpresa, string usuario, CajasSesionIniciaRequestDto request)
         {
+            var validacion = ValidarSesionPropia(
+                codEmpresa, usuario, request.cedula, request.clienteId);
+
+            if (validacion is not null)
+                return validacion;
+
             var response = DbHelper.WithConn(_portalDb, codEmpresa, connection =>
-            {
-                return IniciarSesionCaja(connection, caja, usuario, apertura, tipoId, cedula, nombre);
-            });
+                IniciarSesionCaja(
+                    connection,
+                    request.caja,
+                    usuario,
+                    request.apertura,
+                    request.tipoId,
+                    request.cedula.Trim(),
+                    request.nombre));
 
-            if (response.Code == 0)
-            {
-                return new ErrorDto { Code = response.Result, Description = response.Description };
-            }
-
-            return new ErrorDto { Code = response.Code, Description = response.Description };
+            return response.Code == 0
+                ? new ErrorDto
+                {
+                    Code = response.Result,
+                    Description = response.Description
+                }
+                : DbHelper.ErrorResponse(
+                    response.Description ?? "No fue posible iniciar la sesión de Cajas.");
         }
 
         private static CajasSesionFinalizaResultDto EjecutarFinalizacionSesion(SqlConnection connection, int sesionId, string usuario)

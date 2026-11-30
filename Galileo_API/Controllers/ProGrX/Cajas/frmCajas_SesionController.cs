@@ -1,9 +1,11 @@
-﻿using Galileo.Models;
+﻿using Galileo.DataBaseTier;
+using Galileo.Models;
 using Galileo.Models.ERROR;
 using Galileo.Models.ProGrX.Cajas;
 using Galileo_API.BusinessLogic.ProGrX.Cajas;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace Galileo.Controllers.ProGrX.Cajas
 {
@@ -35,9 +37,20 @@ namespace Galileo.Controllers.ProGrX.Cajas
             [Authorize]
             [ValidateAntiForgeryToken]
             [HttpPost("Cajas_Sesion_Inicia")]
-            public ErrorDto Cajas_Sesion_Inicia(int codEmpresa, string caja, string usuario, int apertura, int tipoId, string cedula, string nombre)
+            public ErrorDto Cajas_Sesion_Inicia(
+                int codEmpresa, CajasSesionIniciaRequestDto? request)
             {
-                return BL_Cajas_Sesion.Cajas_Sesion_Inicia(codEmpresa, caja, usuario, apertura, tipoId, cedula, nombre);
+                if (request is null)
+                    return DbHelper.ErrorResponse("Debe indicar los datos de la sesión de Cajas.", -2);
+
+                var usuarioAutenticado = User.FindFirst(ClaimTypes.Name)?.Value
+                    ?? User.FindFirst("UserName")?.Value;
+
+                if (string.IsNullOrWhiteSpace(usuarioAutenticado))
+                    return DbHelper.ErrorResponse("No fue posible identificar al usuario de sesión.");
+
+                return BL_Cajas_Sesion.Cajas_Sesion_Inicia(
+                    codEmpresa, usuarioAutenticado, request);
             }
 
             [Authorize]
