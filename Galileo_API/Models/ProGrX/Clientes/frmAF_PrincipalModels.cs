@@ -940,4 +940,13 @@
         public bool activo { get; set; }
         public string? usuario { get; set; }
     }
+
+    public class AfPersonaMovAuxDto
+    {
+        public int Total { get; set; }
+        public int Patrimonio { get; set; }
+        public int Fondos { get; set; }
+        public int Creditos { get; set; }
+        public int Fianzas { get; set; }
+    }
 }
