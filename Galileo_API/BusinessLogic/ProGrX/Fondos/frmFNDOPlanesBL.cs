@@ -164,6 +164,11 @@ namespace Galileo.BusinessLogic.ProGrX.Fondos
             return _Db.Fnd_Plan_FechaCorte_Update(CodEmpresa, usuario, codoperadora, codplan, fecha);
         }
 
+        public ErrorDto<FndPlanRecaudoDto> Fnd_Plan_Recaudo_Config(int CodEmpresa, string usuario, int codoperadora, string codplan)
+        {
+            return _Db.Fnd_Plan_Recaudo_Config(CodEmpresa, usuario, codoperadora, codplan);
+        }
+
         public ErrorDto FechaServidor_Obtener(int CodEmpresa)
         {
             return _Db.FechaServidor_Obtener(CodEmpresa);

@@ -1,4 +1,5 @@
-﻿using Galileo.Models.ERROR;
+﻿using Dapper;
+using Galileo.Models.ERROR;
 using Galileo.Models.ProGrX.Fondos;
 
 namespace Galileo.DataBaseTier.ProGrX.Fondos
@@ -72,6 +73,9 @@ namespace Galileo.DataBaseTier.ProGrX.Fondos
                         sinpe_producto = dbo.fxFndSinpeProducto(@codplan),
                         mov_entre_fondos = @mov_entre_fondos,
                         forma_pago_pos = @forma_pago_pos,
+                        forma_pago_servicios = @forma_pago_servicios,
+                        codigo_deduc = @codigo_deduc,
+                        vence_plazo = @vence_plazo,
                         mov_entre_fondos_terceros = @mov_entre_fondos_terceros,
                         renta_global = @renta_global,
                         apl_rend_automatico = @apl_rend_automatico,
@@ -144,7 +148,7 @@ namespace Galileo.DataBaseTier.ProGrX.Fondos
                         @num_contratos_activos, @tasa_comision_aportes,
                         @tasa_comision_rend, @ctacomisionadm, @ctaingretiros,
                         @ctagstcomision, @comision_vta_monto, @comision_vta_inv,
-                        @ctarnd, @deduce_independiente, '',
+                        @ctarnd, @deduce_independiente, @codigo_deduc,
                         @requiere_beneficiarios, @patrimonio_enlace, @patrimonio_tipo,
                         @web_vence, @tasa_ajuste_vencimiento, @tasa_ajuste, @web_liquida,
                         @permite_giro_terceros, @permite_retiros_cajas, @ctaimpuesto,
@@ -158,7 +162,7 @@ namespace Galileo.DataBaseTier.ProGrX.Fondos
                         @ind_aplicar_amora, @web_crear, @web_modifica_couta,
                         @tasa_margen_negociacion, @vence_notifica, @subcuentas_max,
                         @sinpe_proc_enlinea, @sinpe_proc_interno,
-                        0, 0, 0
+                        @forma_pago_servicios, @vence_plazo, 0
                     );";
 
         private const string SqlDeletePlan = @"
@@ -173,6 +177,8 @@ namespace Galileo.DataBaseTier.ProGrX.Fondos
                       AND cod_plan = @codplan;";
 
         private const string SqlFechaServidor = "SELECT dbo.MyGetdate();";
+
+        private const string SqlRecaudoConfig = "EXEC spFnd_Plan_Recaudo_Config @codoperadora, @codplan, @usuario;";
 
         #region Guardar
 
@@ -208,6 +214,16 @@ namespace Galileo.DataBaseTier.ProGrX.Fondos
                 existe.Result > 0 ? SqlUpdatePlan : SqlInsertPlan,
                 CrearParametrosPlan(usuario, dto));
 
+            if (guardar.Code == 0)
+            {
+                var codPlan = NormalizarTexto(dto.codplan).ToUpperInvariant();
+                RegistrarBitacora(
+                    CodEmpresa,
+                    usuario,
+                    existe.Result > 0 ? "Modifica" : "Registra",
+                    ObtenerDetalleBitacora(CodEmpresa, dto.codoperadora ?? 0, codPlan));
+            }
+
             return new ErrorDto<FndPlanDto>
             {
                 Code = guardar.Code,
@@ -227,6 +243,10 @@ namespace Galileo.DataBaseTier.ProGrX.Fondos
         /// <returns>Resultado de la eliminación.</returns>
         public ErrorDto<FndPlanDto> Fnd_Plan_Eliminar(int CodEmpresa, string usuario, int codoperadora, string codplan)
         {
+            var codPlan = NormalizarTexto(codplan);
+            // El detalle se consulta antes de borrar: después el plan ya no existe
+            var detalle = ObtenerDetalleBitacora(CodEmpresa, codoperadora, codPlan);
+
             var result = DbHelper.ExecuteNonQueryWithResult(
                 CreatePortalDb(),
                 CodEmpresa,
@@ -234,7 +254,7 @@ namespace Galileo.DataBaseTier.ProGrX.Fondos
                 new
                 {
                     codoperadora,
-                    codplan = NormalizarTexto(codplan)
+                    codplan = codPlan
                 });
 
             if (result.Code != 0)
@@ -246,9 +266,13 @@ namespace Galileo.DataBaseTier.ProGrX.Fondos
                 return DbHelper.CreateErrorResponse(mensaje, result.Code.GetValueOrDefault(-1), CrearPlanVacio());
             }
 
-            return result.Result == 0
-                ? DbHelper.CreateErrorResponse("No se encontró el plan para eliminar.", -1, CrearPlanVacio())
-                : DbHelper.CreateOkResponse(CrearPlanVacio());
+            if (result.Result == 0)
+            {
+                return DbHelper.CreateErrorResponse("No se encontró el plan para eliminar.", -1, CrearPlanVacio());
+            }
+
+            RegistrarBitacora(CodEmpresa, usuario, "Borra", detalle);
+            return DbHelper.CreateOkResponse(CrearPlanVacio());
         }
 
         /// <summary>
@@ -281,6 +305,36 @@ namespace Galileo.DataBaseTier.ProGrX.Fondos
             return result.Result == 0
                 ? DbHelper.CreateErrorResponse("No se encontró el plan para actualizar la fecha de corte.", -1, false)
                 : DbHelper.CreateOkResponse(true);
+        }
+
+        /// <summary>
+        /// Crea el código de recaudación (retención) asociado a un plan.
+        /// </summary>
+        /// <param name="CodEmpresa">Código de empresa.</param>
+        /// <param name="usuario">Usuario que realiza la operación.</param>
+        /// <param name="codoperadora">Código de operadora.</param>
+        /// <param name="codplan">Código del plan.</param>
+        /// <returns>Código y descripción de la línea de recaudación.</returns>
+        public ErrorDto<FndPlanRecaudoDto> Fnd_Plan_Recaudo_Config(int CodEmpresa, string usuario, int codoperadora, string codplan)
+        {
+            var result = DbHelper.WithConn(CreatePortalDb(), CodEmpresa, connection =>
+                connection.QueryFirstOrDefault<FndPlanRecaudoDto>(
+                    SqlRecaudoConfig,
+                    new
+                    {
+                        codoperadora,
+                        codplan = NormalizarTexto(codplan),
+                        usuario = NormalizarTexto(usuario)
+                    }));
+
+            if (result.Code != 0)
+            {
+                return DbHelper.CreateErrorResponse(result.Description ?? "Error al crear el código de recaudo.", result.Code.GetValueOrDefault(-1), new FndPlanRecaudoDto());
+            }
+
+            return string.IsNullOrWhiteSpace(result.Result?.codigo)
+                ? DbHelper.CreateErrorResponse("No se generó el código de recaudo para el plan.", -1, new FndPlanRecaudoDto())
+                : DbHelper.CreateOkResponse(result.Result);
         }
 
         /// <summary>
@@ -371,6 +425,9 @@ namespace Galileo.DataBaseTier.ProGrX.Fondos
                 sinpe_cuenta = dto.sinpe_cuenta ?? false,
                 mov_entre_fondos = dto.mov_entre_fondos ?? false,
                 forma_pago_pos = dto.forma_pago_pos ?? false,
+                forma_pago_servicios = dto.forma_pago_servicios ?? false,
+                codigo_deduc = NormalizarTexto(dto.codigo_deduc),
+                vence_plazo = dto.vence_plazo ?? false,
                 mov_entre_fondos_terceros = dto.mov_entre_fondos_terceros ?? false,
                 renta_global = dto.renta_global ?? false,
                 apl_rend_automatico = dto.apl_rend_automatico ?? false,

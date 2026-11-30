@@ -59,6 +59,7 @@ namespace Galileo.DataBaseTier.ProGrX.Fondos
                     SELECT Descripcion,
                            Monto_Minimo,
                            Plazo_Minimo,
+                           PLAZO_TIPO,
                            cuenta_maestra,
                            Inversion_minimo,
                            Tipo_CDP,
