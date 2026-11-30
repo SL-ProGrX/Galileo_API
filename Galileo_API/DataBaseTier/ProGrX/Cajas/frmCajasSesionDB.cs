@@ -194,7 +194,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
             var identificacionUsuario = perfil.Result.Identificacion.Trim();
 
             var coincideCedula = string.Equals(
-                cedula?.Trim(),
+                cedula.Trim(),
                 identificacionUsuario,
                 StringComparison.OrdinalIgnoreCase);
 
