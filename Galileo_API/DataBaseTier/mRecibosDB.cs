@@ -320,10 +320,17 @@ namespace Galileo_API.DataBaseTier
                 case "01":
                     return "Sys_DocumentoFlatv2";
                 case "02":
-                    return !string.IsNullOrEmpty(vDocumento.archivo) ? vDocumento.archivo : DefaultBoletaReport;
+                    return GetCustomReportName((string?)vDocumento.ARCHIVO);
                 default:
                     return DefaultBoletaReport;
             }
+        }
+
+        /// <summary>ARCHIVO_PER guarda el nombre del reporte VB6 (.rpt); aquí se usa sin extensión.</summary>
+        private static string GetCustomReportName(string? archivo)
+        {
+            var nombre = Path.GetFileNameWithoutExtension(archivo?.Trim());
+            return string.IsNullOrEmpty(nombre) ? DefaultBoletaReport : nombre;
         }
 
         private static string BuildReportParams(bool vFlat, string pTransaccion, string pTipo, string empresaNombre, string empresaCedJur, string Usuario)

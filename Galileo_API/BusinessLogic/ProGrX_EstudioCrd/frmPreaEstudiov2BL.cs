@@ -385,6 +385,27 @@ namespace Galileo_API.BusinessLogic.ProGrX_EstudioCrd
                 };
             }
 
+            var tipoPreanalisis = request.tipo_preanalisis?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (tipoPreanalisis != "E" && tipoPreanalisis != "S")
+            {
+                return new ErrorDto<FrmPreaEstudiov2GuardarResponse>
+                {
+                    Code = -1,
+                    Description = "Debe indicar un tipo de preanalisis valido.",
+                    Result = new FrmPreaEstudiov2GuardarResponse()
+                };
+            }
+
+            if (tipoPreanalisis == "S" && string.IsNullOrWhiteSpace(request.cod_preanalisis_ref))
+            {
+                return new ErrorDto<FrmPreaEstudiov2GuardarResponse>
+                {
+                    Code = -1,
+                    Description = "Debe indicar el expediente maestro del sub expediente.",
+                    Result = new FrmPreaEstudiov2GuardarResponse()
+                };
+            }
+
             return _db.Prea_frmPreaEstudiov2_Guardar(codEmpresa, request);
         }
 
