@@ -53,4 +53,14 @@
         public string? referencia_02 { get; set; }
         public string? referencia_03 { get; set; }
     }
+
+    public sealed class CajasSesionIniciaRequestDto
+    {
+        public string caja { get; set; } = string.Empty;
+        public int apertura { get; set; } = 0;
+        public int tipoId { get; set; } = 0;
+        public string cedula { get; set; } = string.Empty;
+        public string nombre { get; set; } = string.Empty;
+        public string clienteId { get; set; } = string.Empty;
+    }
 }
