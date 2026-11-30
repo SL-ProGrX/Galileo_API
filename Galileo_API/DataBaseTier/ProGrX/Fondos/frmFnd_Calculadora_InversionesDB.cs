@@ -45,7 +45,8 @@ namespace Galileo.DataBaseTier.ProGrX.Fondos
                         PAGO_CUPONES,
                         WEB_VENCE,
                         CAPITALIZA_RENDIMIENTOS,
-                        TASA_MARGEN_NEGOCIACION
+                        TASA_MARGEN_NEGOCIACION,
+                        BASE_CALCULO
                     FROM dbo.fnd_Planes
                     WHERE cod_operadora = 1
                       AND cod_plan = @CodPlan;";

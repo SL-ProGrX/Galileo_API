@@ -330,6 +330,7 @@ namespace Galileo.Models.ProGrX.Fondos
         public DateTime? web_vence { get; set; }
         public decimal monto_minimo { get; set; }
         public decimal plazo_minimo{ get; set; }
+        public string? plazo_tipo { get; set; }
         public int? cuenta_maestra { get; set; }
         public decimal inversion_minimo { get; set; }
         public int? planPermiteGT { get; set; }
