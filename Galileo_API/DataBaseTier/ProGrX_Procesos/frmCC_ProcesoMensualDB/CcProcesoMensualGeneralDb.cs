@@ -8,6 +8,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Procesos.frmCC_ProcesoMensualDB
     public class CcProcesoMensualGeneralDb
     {
         private const int CommandTimeoutSinLimite = 0;
+        private const string ProcedimientoActualizaSalarios = "spPrmProcAddSalarios_Actualiza";
         private readonly MProGrxMain _mProGrx;
 
         /// <summary>
@@ -41,12 +42,18 @@ namespace Galileo_API.DataBaseTier.ProGrX_Procesos.frmCC_ProcesoMensualDB
                 SELECT
                     DESCRIPCION AS Descripcion,
                     Procedimiento,
-                    ISNULL(PARAMETROS_PLANILLAS, 0) AS ParametrosPlanillas,
+                    CASE
+                        WHEN UPPER(LTRIM(RTRIM(Procedimiento))) = UPPER(@ProcedimientoActualizaSalarios) THEN 1
+                        ELSE ISNULL(PARAMETROS_PLANILLAS, 0)
+                    END AS ParametrosPlanillas,
                     ISNULL(PARAMETROS_ADD, '') AS ParametrosAdd
                 FROM PRM_PROCESOS_ADD
                 WHERE Transaccion = @Transaccion
                   AND EJECUCION_TIPO = @Tipo
-                  AND PARAMETROS_PLANILLAS = 1
+                  AND (
+                        PARAMETROS_PLANILLAS = 1
+                     OR UPPER(LTRIM(RTRIM(Procedimiento))) = UPPER(@ProcedimientoActualizaSalarios)
+                  )
                 ORDER BY EJECUCION_ORDEN, PROC_NUM";
 
             var procesos = connection.Query<CcProcesoMensualProcesoGeneralDbModel>(
@@ -54,7 +61,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_Procesos.frmCC_ProcesoMensualDB
                 new
                 {
                     Transaccion = transaccion?.Trim() ?? string.Empty,
-                    Tipo = tipo?.Trim().ToUpperInvariant() ?? string.Empty
+                    Tipo = tipo?.Trim().ToUpperInvariant() ?? string.Empty,
+                    ProcedimientoActualizaSalarios
                 }).ToList();
 
             foreach (var item in procesos)
