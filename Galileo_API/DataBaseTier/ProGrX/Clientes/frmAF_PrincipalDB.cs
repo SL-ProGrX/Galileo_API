@@ -791,6 +791,26 @@ namespace Galileo.DataBaseTier
         }
 
         /// <summary>
+        /// Consulta si la persona tiene referencias en otros módulos que impidan eliminarla.
+        /// </summary>
+        public ErrorDto<AfPersonaMovAuxDto> AF_Persona_Elimina_Validar(int CodEmpresa, string cedula)
+        {
+            var result = DbHelper.ExecuteSingleQuery<AfPersonaMovAuxDto>(
+                CreatePortalDb(),
+                CodEmpresa,
+                "exec spAFIPersonaMovAux @Cedula",
+                null,
+                new { Cedula = cedula.Trim() });
+
+            return result.Code == 0
+                ? DbHelper.CreateOkResponse(result.Result ?? new AfPersonaMovAuxDto())
+                : DbHelper.CreateErrorResponse(
+                    result.Description ?? "Error al validar las referencias de la persona.",
+                    result.Code.GetValueOrDefault(-1),
+                    new AfPersonaMovAuxDto());
+        }
+
+        /// <summary>
         /// Elimina persona
         /// </summary>
         /// <param name="CodEmpresa"></param>
@@ -798,6 +818,22 @@ namespace Galileo.DataBaseTier
         /// <returns></returns>
         public ErrorDto AF_Persona_Elimina(int CodEmpresa, string cedula)
         {
+            var validacion = AF_Persona_Elimina_Validar(CodEmpresa, cedula);
+            if (validacion.Code != 0)
+            {
+                return DbHelper.ErrorResponse(
+                    validacion.Description ?? "Error al validar las referencias de la persona.",
+                    validacion.Code.GetValueOrDefault(-1));
+            }
+
+            var referencias = validacion.Result ?? new AfPersonaMovAuxDto();
+            if (referencias.Total > 0)
+            {
+                return DbHelper.ErrorResponse(
+                    ConstruirMensajeReferenciasPersona(referencias),
+                    -1);
+            }
+
             const string query = @"delete from socios WHERE cedula = @cedula";
             var result = DbHelper.ExecuteNonQuery(
                 CreatePortalDb(),
@@ -808,6 +844,15 @@ namespace Galileo.DataBaseTier
             return result.Code == 0
                 ? DbHelper.OkResponse(OPERACION_REALIZADA_CORRECTAMENTE)
                 : DbHelper.ErrorResponse(result.Description ?? "Error al eliminar persona.", result.Code.GetValueOrDefault(-1));
+        }
+
+        private static string ConstruirMensajeReferenciasPersona(AfPersonaMovAuxDto referencias)
+        {
+            return "Tiene referencias en otros módulos. " +
+                   $"Patrimonio: {referencias.Patrimonio}; " +
+                   $"Fondos: {referencias.Fondos}; " +
+                   $"Créditos: {referencias.Creditos}; " +
+                   $"Fianzas: {referencias.Fianzas}.";
         }
 
         /// <summary>

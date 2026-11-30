@@ -154,6 +154,11 @@ namespace Galileo.BusinessLogic.ProGrX.Clientes
             return _db.AF_Persona_Elimina(CodEmpresa, cedula);
         }
 
+        public ErrorDto<AfPersonaMovAuxDto> AF_Persona_Elimina_Validar(int CodEmpresa, string cedula)
+        {
+            return _db.AF_Persona_Elimina_Validar(CodEmpresa, cedula);
+        }
+
         public ErrorDto<string> AF_Scroll_General(int CodEmpresa, int scrollCode, string id_promotor, int tipoScroll, string cod_Institucion, string cod_departamento)
         {
             return _db.AF_Scroll_General(CodEmpresa, scrollCode, id_promotor, tipoScroll, cod_Institucion, cod_departamento);
