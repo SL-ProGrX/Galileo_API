@@ -226,6 +226,13 @@ namespace Galileo.Controllers
         }
 
         [Authorize]
+        [HttpGet("AF_Persona_Elimina_Validar")]
+        public ErrorDto<AfPersonaMovAuxDto> AF_Persona_Elimina_Validar(int CodEmpresa, string cedula)
+        {
+            return _bl.AF_Persona_Elimina_Validar(CodEmpresa, cedula);
+        }
+
+        [Authorize]
         [HttpGet("AF_Scroll_General")]
         public ErrorDto<string> AF_Scroll_General(int CodEmpresa, int scrollCode, string id_promotor, int tipoScroll, string? cod_Institucion, string? cod_departamento)
         {
