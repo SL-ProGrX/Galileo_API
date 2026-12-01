@@ -77,7 +77,7 @@
 
         public decimal? control { get; set; }
 
-        public int? iva_porc { get; set; }
+        public decimal? iva_porc { get; set; }
     }
 
     public class CajasCrdOperacionTransacData

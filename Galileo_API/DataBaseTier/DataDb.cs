@@ -302,6 +302,7 @@ namespace Galileo.DataBaseTier
                     parameters.Add("@Sublinea", filtro.sublinea, DbType.String);
                 }
 
+                parameters.Add("@Stock", filtro.stock, DbType.Boolean);
                 AddPaginationParameters(parameters, filtro.pagina, filtro.paginacion);
 
                 const string countSql = @"
@@ -310,10 +311,10 @@ namespace Galileo.DataBaseTier
                     LEFT JOIN PV_PROD_CLASIFICA_SUB Cs 
                         ON Cs.COD_PRODCLAS = P.COD_PRODCLAS 
                        AND Cs.COD_LINEA_SUB = P.COD_LINEA_SUB
-                    LEFT JOIN CPR_PRODUCTOS_UENS PU 
-                        ON PU.COD_PRODUCTO = P.COD_PRODUCTO
                     WHERE (@Catalogo = 0 OR P.ESTADO = 'A')
-                      AND (@CodUnidad IS NULL OR PU.COD_UNIDAD = @CodUnidad)
+                      AND (@CodUnidad IS NULL OR EXISTS (
+                            SELECT 1 FROM CPR_PRODUCTOS_UENS PU
+                            WHERE PU.COD_PRODUCTO = P.COD_PRODUCTO AND PU.COD_UNIDAD = @CodUnidad))
                       AND (
                             @Filtro IS NULL
                          OR P.DESCRIPCION LIKE @Filtro
@@ -325,9 +326,11 @@ namespace Galileo.DataBaseTier
                                 P.COD_PRODUCTO
                             ) LIKE @Filtro
                          OR P.COD_BARRAS LIKE @Filtro
+                         OR P.CABYS LIKE @Filtro
                       )
                       AND (@Familia  IS NULL OR P.COD_PRODCLAS = @Familia)
-                      AND (@Sublinea IS NULL OR P.COD_LINEA_SUB = @Sublinea);";
+                      AND (@Sublinea IS NULL OR P.COD_LINEA_SUB = @Sublinea)
+                      AND (@Stock    IS NULL OR IIF(P.I_STOCK = 1, 1, 0) = @Stock);";
 
                 response.Result.Total = connection.QueryFirstOrDefault<int>(countSql, parameters);
 
@@ -347,10 +350,10 @@ namespace Galileo.DataBaseTier
                     LEFT JOIN PV_PROD_CLASIFICA_SUB Cs 
                         ON Cs.COD_PRODCLAS = P.COD_PRODCLAS 
                        AND Cs.COD_LINEA_SUB = P.COD_LINEA_SUB
-                    LEFT JOIN CPR_PRODUCTOS_UENS PU 
-                        ON PU.COD_PRODUCTO = P.COD_PRODUCTO
                     WHERE (@Catalogo = 0 OR P.ESTADO = 'A')
-                      AND (@CodUnidad IS NULL OR PU.COD_UNIDAD = @CodUnidad)
+                      AND (@CodUnidad IS NULL OR EXISTS (
+                            SELECT 1 FROM CPR_PRODUCTOS_UENS PU
+                            WHERE PU.COD_PRODUCTO = P.COD_PRODUCTO AND PU.COD_UNIDAD = @CodUnidad))
                       AND (
                             @Filtro IS NULL
                          OR P.DESCRIPCION LIKE @Filtro
@@ -362,9 +365,11 @@ namespace Galileo.DataBaseTier
                                 P.COD_PRODUCTO
                             ) LIKE @Filtro
                          OR P.COD_BARRAS LIKE @Filtro
+                         OR P.CABYS LIKE @Filtro
                       )
                       AND (@Familia  IS NULL OR P.COD_PRODCLAS = @Familia)
                       AND (@Sublinea IS NULL OR P.COD_LINEA_SUB = @Sublinea)
+                      AND (@Stock    IS NULL OR IIF(P.I_STOCK = 1, 1, 0) = @Stock)
                     ORDER BY P.COD_PRODUCTO
                     OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;";
 

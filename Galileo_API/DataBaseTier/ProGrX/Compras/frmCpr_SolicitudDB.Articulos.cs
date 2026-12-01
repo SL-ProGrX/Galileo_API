@@ -1,6 +1,7 @@
 using Dapper;
 using Galileo.Models;
 using Galileo.Models.ERROR;
+using System.Data;
 
 namespace Galileo.DataBaseTier
 {
@@ -10,7 +11,7 @@ namespace Galileo.DataBaseTier
         //  ARTICULOS PLAN
         // ===========================
 
-        public ErrorDto<ArticuloDataLista> Articulos_Obtener(int codEmpresa, int? pagina, int? paginacion, string? filtro, string? cod_unidad)
+        public ErrorDto<ArticuloDataLista> Articulos_Obtener(int codEmpresa, int? pagina, int? paginacion, string? filtro, string? cod_unidad, bool? stock)
         {
             var codUnidad = (cod_unidad ?? string.Empty).Trim();
             if (string.IsNullOrWhiteSpace(codUnidad))
@@ -18,6 +19,7 @@ namespace Galileo.DataBaseTier
 
             var parametros = CrearParametrosArticulos(filtro, pagina, paginacion);
             parametros.Add("CodUnidad", codUnidad);
+            parametros.Add("Stock", stock, DbType.Boolean);
 
             const string consultaBase = @"
                             SELECT DISTINCT
@@ -41,7 +43,8 @@ namespace Galileo.DataBaseTier
                                     NULLIF(@Filtro, '') IS NULL
                                     OR D.COD_PRODUCTO LIKE '%' + @Filtro + '%'
                                     OR P.DESCRIPCION LIKE '%' + @Filtro + '%'
-                                  )";
+                                  )
+                              AND (@Stock IS NULL OR IIF(P.I_STOCK = 1, 1, 0) = @Stock)";
             const string qCount = "SELECT COUNT(*) FROM (" + consultaBase + ") T;";
             const string qList = consultaBase + @"
                             ORDER BY D.COD_PRODUCTO
