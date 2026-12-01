@@ -106,9 +106,9 @@ namespace Galileo.BusinessLogic
             return _db.ValidaUsuarioSolicitud(CodEmpresa, usuario, permiso,cod_unidad);
         }
 
-        public ErrorDto<ArticuloDataLista> Articulos_Obtener(int CodCliente, int? pagina, int? paginacion, string? filtro, string? cod_unidad)
+        public ErrorDto<ArticuloDataLista> Articulos_Obtener(int CodCliente, int? pagina, int? paginacion, string? filtro, string? cod_unidad, bool? stock)
         {
-            return _db.Articulos_Obtener(CodCliente, pagina, paginacion, filtro, cod_unidad);
+            return _db.Articulos_Obtener(CodCliente, pagina, paginacion, filtro, cod_unidad, stock);
         }
 
         public ErrorDto<ArticuloDataLista> CprSolicitud_ArticulosGenerales_Obtener(int CodCliente, int? pagina, int? paginacion, string? filtro)
