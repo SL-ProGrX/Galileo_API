@@ -211,34 +211,16 @@ namespace Galileo.DataBaseTier.ProGrX_Procesos
         /// <returns></returns>
         public ErrorDto CC_PlanillaProcesosComplementarios_Guardar(int CodEmpresa,string usuario, CcPlanillaProcesosComplementariosData data)
         {
-            if (data is null)
+            var validacion = ValidarProcesoComplementario(data);
+            if (validacion is not null)
             {
-                return DbHelper.ErrorResponse("Datos inválidos.", -2);
+                return validacion;
             }
 
             var transaccion = (data.transaccion ?? string.Empty).Trim();
             var ejecucionTipo = (data.ejecucion_tipo ?? string.Empty).Trim();
             data.parametros_planillas = EsProcesoActualizaSalarios(data.procedimiento)
                 || data.parametros_planillas;
-
-            if (string.IsNullOrWhiteSpace(transaccion))
-            {
-                return DbHelper.ErrorResponse("Transacción es requerida.", -2);
-            }
-
-            if (data.isNew && string.IsNullOrWhiteSpace(ejecucionTipo))
-            {
-                return DbHelper.ErrorResponse(
-                    "Tipo de ejecución es requerido.",
-                    -2);
-            }
-
-            if (!data.isNew && data.proc_num <= 0)
-            {
-                return DbHelper.ErrorResponse(
-                    "El número de proceso es requerido.",
-                    -2);
-            }
 
             var result = DbHelper.WithConn(
                 CreatePortalDb(),
@@ -303,6 +285,33 @@ namespace Galileo.DataBaseTier.ProGrX_Procesos
                     result.Description
                         ?? "Error al guardar proceso complementario.",
                     result.Code.GetValueOrDefault(-1));
+        }
+
+        private static ErrorDto? ValidarProcesoComplementario(
+            CcPlanillaProcesosComplementariosData data)
+        {
+            if (data is null)
+            {
+                return DbHelper.ErrorResponse("Datos inválidos.", -2);
+            }
+
+            if (string.IsNullOrWhiteSpace(data.transaccion))
+            {
+                return DbHelper.ErrorResponse("Transacción es requerida.", -2);
+            }
+
+            if (data.isNew && string.IsNullOrWhiteSpace(data.ejecucion_tipo))
+            {
+                return DbHelper.ErrorResponse(
+                    "Tipo de ejecución es requerido.",
+                    -2);
+            }
+
+            return !data.isNew && data.proc_num <= 0
+                ? DbHelper.ErrorResponse(
+                    "El número de proceso es requerido.",
+                    -2)
+                : null;
         }
 
         /// <summary>
