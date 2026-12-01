@@ -15,13 +15,15 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
         private readonly MProGrXAuxiliarDB _AuxiliarDB;
         private readonly MSecurityMainDb _Security_MainDB;
         private readonly PerfilUsuarioDB _perfilUsuarioDB;
-        
+        private readonly MCajas _mCajas;
+
         public FrmCajasSesionDb(IConfiguration config)
         {
             _portalDb = new PortalDB(config);
             _AuxiliarDB = new MProGrXAuxiliarDB(config); 
             _Security_MainDB = new MSecurityMainDb(config);
             _perfilUsuarioDB = new PerfilUsuarioDB(config);
+            _mCajas = new MCajas(config);
         }
 
         /// <summary>
@@ -245,6 +247,15 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
 
             if (validacion is not null)
                 return validacion;
+
+            // La apertura pudo cerrarse (cierre normal o forzado) con la pantalla abierta.
+            if (request.apertura > 0 &&
+                _mCajas.fxCajasAperturaEstado(codEmpresa, request.caja, request.apertura) == "C")
+            {
+                return DbHelper.ErrorResponse(
+                    $"- La apertura ..:{request.apertura} de esta caja ha sido cerrada!",
+                    -2);
+            }
 
             var response = DbHelper.WithConn(_portalDb, codEmpresa, connection =>
                 IniciarSesionCaja(
