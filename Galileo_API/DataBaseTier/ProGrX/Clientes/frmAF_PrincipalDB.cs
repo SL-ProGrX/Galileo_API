@@ -354,6 +354,7 @@ namespace Galileo.DataBaseTier
                 {
                     Cedula = request.Cedula,
                     Ingreso = request.Ingreso,
+                    Salario = request.Ingreso,
                     Usuario = request.Usuario,
                     Tipo = request.Tipo
                 },
