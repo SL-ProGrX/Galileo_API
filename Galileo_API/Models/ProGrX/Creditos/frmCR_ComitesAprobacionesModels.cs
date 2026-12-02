@@ -28,6 +28,8 @@ namespace Galileo_API.Models.ProGrX.Creditos
         public DateTime? fecha { get; set; }
         public string garantia { get; set; } = string.Empty;
         public string garantia_desc { get; set; } = string.Empty;
+        public string estado_v2 { get; set; } = string.Empty;
+        public string acta { get; set; } = string.Empty;
     }
 
     public class CrComitesAprobacionesSolicitudesLista
