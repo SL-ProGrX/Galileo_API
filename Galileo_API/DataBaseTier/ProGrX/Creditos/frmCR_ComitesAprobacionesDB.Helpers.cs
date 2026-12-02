@@ -43,7 +43,9 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                 estado = TextoConsulta(datos, "ESTADO"),
                 fecha = FechaConsulta(datos, "FECHA", "FECHASOL", "FECHA_CREACION"),
                 garantia = TextoConsulta(datos, "GARANTIA", "COD_GARANTIA"),
-                garantia_desc = TextoConsulta(datos, "GARANTIA_DESC", "DESCRIPCION_GARANTIA", "GARANTIA_DESCRIPCION", "GARANTIA")
+                garantia_desc = TextoConsulta(datos, "GARANTIA_DESC", "DESCRIPCION_GARANTIA", "GARANTIA_DESCRIPCION", "GARANTIA"),
+                estado_v2 = TextoConsulta(datos, "ESTADO_V2"),
+                acta = TextoConsulta(datos, "ACTA")
             };
         }
 

@@ -22,6 +22,7 @@ namespace Galileo.DataBaseTier.ProGrX_Procesos
         private const string CampoDescripcion = "DESCRIPCION";
         private const string CampoParametrosPlanillas = "PARAMETROS_PLANILLAS";
         private const string CampoParametrosAdd = "PARAMETROS_ADD";
+        private const string ProcedimientoActualizaSalarios = "spPrmProcAddSalarios_Actualiza";
         private const string SqlProcesosComplementariosBase = @"SELECT
                   p.transaccion,
                   CASE
@@ -43,7 +44,10 @@ namespace Galileo.DataBaseTier.ProGrX_Procesos
                   ISNULL(LTRIM(RTRIM(p.ejecucion_orden)), '') AS ejecucion_orden,
                   p.procedimiento,
                   p.descripcion,
-                  CAST(p.parametros_planillas AS bit) AS parametros_planillas,
+                  CAST(CASE
+                    WHEN UPPER(LTRIM(RTRIM(p.procedimiento))) = UPPER(@procedimientoActualizaSalarios) THEN 1
+                    ELSE ISNULL(p.parametros_planillas, 0)
+                  END AS bit) AS parametros_planillas,
                   ISNULL(p.parametros_add,'') AS parametros_add
               FROM prm_procesos_add p
               WHERE (
@@ -90,6 +94,7 @@ namespace Galileo.DataBaseTier.ProGrX_Procesos
             {
                 var parametros = new DynamicParameters();
                 parametros.Add("@filtro", string.IsNullOrWhiteSpace(filtros.filtro) ? null : filtros.filtro.Trim());
+                parametros.Add("@procedimientoActualizaSalarios", ProcedimientoActualizaSalarios);
                 parametros.Add("@SortField", NormalizarSortFieldProcesos(filtros.sortField));
                 parametros.Add("@SortOrder", filtros.sortOrder == 2 ? "DESC" : "ASC");
                 parametros.Add("@offset", filtros.pagina < 0 ? 0 : filtros.pagina);
@@ -179,6 +184,7 @@ namespace Galileo.DataBaseTier.ProGrX_Procesos
             {
                 var parametros = new DynamicParameters();
                 parametros.Add("@filtro", string.IsNullOrWhiteSpace(filtros.filtro) ? null : filtros.filtro.Trim());
+                parametros.Add("@procedimientoActualizaSalarios", ProcedimientoActualizaSalarios);
 
                 const string sql = SqlProcesosComplementariosBase + @"
               ORDER BY p.transaccion,
@@ -205,32 +211,16 @@ namespace Galileo.DataBaseTier.ProGrX_Procesos
         /// <returns></returns>
         public ErrorDto CC_PlanillaProcesosComplementarios_Guardar(int CodEmpresa,string usuario, CcPlanillaProcesosComplementariosData data)
         {
-            if (data is null)
+            var validacion = ValidarProcesoComplementario(data);
+            if (validacion is not null)
             {
-                return DbHelper.ErrorResponse("Datos inválidos.", -2);
+                return validacion;
             }
 
             var transaccion = (data.transaccion ?? string.Empty).Trim();
             var ejecucionTipo = (data.ejecucion_tipo ?? string.Empty).Trim();
-
-            if (string.IsNullOrWhiteSpace(transaccion))
-            {
-                return DbHelper.ErrorResponse("Transacción es requerida.", -2);
-            }
-
-            if (data.isNew && string.IsNullOrWhiteSpace(ejecucionTipo))
-            {
-                return DbHelper.ErrorResponse(
-                    "Tipo de ejecución es requerido.",
-                    -2);
-            }
-
-            if (!data.isNew && data.proc_num <= 0)
-            {
-                return DbHelper.ErrorResponse(
-                    "El número de proceso es requerido.",
-                    -2);
-            }
+            data.parametros_planillas = EsProcesoActualizaSalarios(data.procedimiento)
+                || data.parametros_planillas;
 
             var result = DbHelper.WithConn(
                 CreatePortalDb(),
@@ -295,6 +285,33 @@ namespace Galileo.DataBaseTier.ProGrX_Procesos
                     result.Description
                         ?? "Error al guardar proceso complementario.",
                     result.Code.GetValueOrDefault(-1));
+        }
+
+        private static ErrorDto? ValidarProcesoComplementario(
+            CcPlanillaProcesosComplementariosData data)
+        {
+            if (data is null)
+            {
+                return DbHelper.ErrorResponse("Datos inválidos.", -2);
+            }
+
+            if (string.IsNullOrWhiteSpace(data.transaccion))
+            {
+                return DbHelper.ErrorResponse("Transacción es requerida.", -2);
+            }
+
+            if (data.isNew && string.IsNullOrWhiteSpace(data.ejecucion_tipo))
+            {
+                return DbHelper.ErrorResponse(
+                    "Tipo de ejecución es requerido.",
+                    -2);
+            }
+
+            return !data.isNew && data.proc_num <= 0
+                ? DbHelper.ErrorResponse(
+                    "El número de proceso es requerido.",
+                    -2)
+                : null;
         }
 
         /// <summary>
@@ -506,6 +523,14 @@ namespace Galileo.DataBaseTier.ProGrX_Procesos
             return int.TryParse((orden ?? string.Empty).Trim(), out var ordenNum)
                 ? ordenNum.ToString().PadLeft(3, '0')
                 : 0.ToString().PadLeft(3, '0');
+        }
+
+        private static bool EsProcesoActualizaSalarios(string? procedimiento)
+        {
+            return string.Equals(
+                procedimiento?.Trim(),
+                ProcedimientoActualizaSalarios,
+                StringComparison.OrdinalIgnoreCase);
         }
 
         private void RegistrarBitacora(int codEmpresa, string usuario, string detalleMovimiento, string movimiento)
