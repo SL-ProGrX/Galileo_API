@@ -71,6 +71,7 @@
         public string? cod_unidad { get; set; }
         public int? familia { get; set; }
         public string? sublinea { get; set; }
+        public bool? stock { get; set; }
 
     }
 
