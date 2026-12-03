@@ -15,6 +15,7 @@
             public DateTime? planilla_envio { get; set; }
             public DateTime? fecha_corte { get; set; }
             public DateTime? formalizacion { get; set; }
+            public DateTime? fecha_actual { get; set; }
             public decimal monto { get; set; }
             public decimal tasa { get; set; }
             public int dias { get; set; }
