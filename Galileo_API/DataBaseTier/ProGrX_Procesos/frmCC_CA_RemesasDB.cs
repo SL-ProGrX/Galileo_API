@@ -716,7 +716,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Procesos
             if (resultado.Code != 0)
             {
                 return DbHelper.CreateErrorResponse<CcCaRemesasConsultasResponse>(
-                    resultado.Description,
+                    resultado.Description ?? "Error al consultar el historial de remesas.",
                     resultado.Code ?? -1,
                     response);
             }

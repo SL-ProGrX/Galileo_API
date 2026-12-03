@@ -1188,6 +1188,15 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public string descripcion { get; set; } = string.Empty;
         public decimal cuota { get; set; }
         public decimal monto { get; set; }
+        public string tipo_giro { get; set; } = string.Empty;
+        public int tipo_cedula { get; set; }
+        public string cedula_destino { get; set; } = string.Empty;
+        public string entidad { get; set; } = string.Empty;
+        public string cuenta { get; set; } = string.Empty;
+        public string cod_divisa { get; set; } = string.Empty;
+        public string correo { get; set; } = string.Empty;
+        public string detalle { get; set; } = string.Empty;
+        public string cod_banco { get; set; } = string.Empty;
     }
 
     /// <summary>
@@ -1220,6 +1229,8 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public string cuenta { get; set; } = string.Empty;
         /// <summary>cboDivisa.ItemData.</summary>
         public string cod_divisa { get; set; } = string.Empty;
+        /// <summary>txtEntidad.Text / IdBancoDestino.</summary>
+        public string entidad { get; set; } = string.Empty;
         public string correo { get; set; } = string.Empty;
         public string detalle { get; set; } = string.Empty;
         /// <summary>cboBanco.ItemData.</summary>
