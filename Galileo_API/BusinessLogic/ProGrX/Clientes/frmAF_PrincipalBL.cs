@@ -99,6 +99,11 @@ namespace Galileo.BusinessLogic.ProGrX.Clientes
         {
             return _db.AF_Persona_Productos_Registra(CodEmpresa, request);
         }
+
+        public ErrorDto<List<AfRegistroDefaultResultadoDto>> AF_RegistroDefault_Obtener(int CodEmpresa)
+        {
+            return _db.AF_RegistroDefault_Obtener(CodEmpresa);
+        }
         public ErrorDto AF_RegistroDefault(int CodEmpresa, AfRegistroDefaultDto request)
         {
             return _db.AF_RegistroDefault(CodEmpresa, request);

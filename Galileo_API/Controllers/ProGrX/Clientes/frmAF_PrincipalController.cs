@@ -149,6 +149,13 @@ namespace Galileo.Controllers
         }
 
         [Authorize]
+        [HttpGet("AF_RegistroDefault_Obtener")]
+        public ErrorDto<List<AfRegistroDefaultResultadoDto>> AF_RegistroDefault_Obtener(int CodEmpresa)
+        {
+            return _bl.AF_RegistroDefault_Obtener(CodEmpresa);
+        }
+
+        [Authorize]
         [ValidateAntiForgeryToken]
         [HttpPost("AF_RegistroDefault")]
         public ErrorDto AF_RegistroDefault(int CodEmpresa, AfRegistroDefaultDto req)
@@ -242,9 +249,9 @@ namespace Galileo.Controllers
         [Authorize]
         [ValidateAntiForgeryToken]
         [HttpPost("AF_Persona_Validar")]
-        public ErrorDto AF_Persona_Validar(int CodEmpresa, string req)
+        public ErrorDto AF_Persona_Validar(int CodEmpresa, [FromBody] AfPersonaValidarDto req)
         {
-            return _bl.AF_Persona_Validar(CodEmpresa, req);
+            return _bl.AF_Persona_Validar(CodEmpresa, req.request);
         }
 
         [Authorize]
