@@ -353,9 +353,9 @@ namespace Galileo.DataBaseTier
                 new
                 {
                     Cedula = request.Cedula,
-                    Ingreso = request.Ingreso,
+                    Salario = request.Ingreso,
                     Usuario = request.Usuario,
-                    Tipo = request.Tipo
+                    MaestroUpd = request.Tipo
                 },
                 "Ingreso económico registrado correctamente");
         }
@@ -523,6 +523,23 @@ namespace Galileo.DataBaseTier
         /// <param name="CodEmpresa"></param>
         /// <param name="req"></param>
         /// <returns></returns>
+        public ErrorDto<List<AfRegistroDefaultResultadoDto>> AF_RegistroDefault_Obtener(int CodEmpresa)
+        {
+            var result = DbHelper.WithConn(CreatePortalDb(), CodEmpresa, connection =>
+                connection.Query<AfRegistroDefaultResultadoDto>(
+                    "dbo.spAFI_RegistroDefault",
+                    commandType: CommandType.StoredProcedure).ToList());
+
+            return result.Code == 0
+                ? DbHelper.CreateOkResponse(
+                    result.Result ?? new List<AfRegistroDefaultResultadoDto>(),
+                    CONSULTA_REALIZADA_CORRECTAMENTE)
+                : DbHelper.CreateErrorResponse(
+                    result.Description ?? "Error al obtener los valores predeterminados.",
+                    result.Code.GetValueOrDefault(-1),
+                    new List<AfRegistroDefaultResultadoDto>());
+        }
+
         public ErrorDto AF_RegistroDefault(int CodEmpresa, AfRegistroDefaultDto req)
         {
             return ExecuteStoredProcedure(
