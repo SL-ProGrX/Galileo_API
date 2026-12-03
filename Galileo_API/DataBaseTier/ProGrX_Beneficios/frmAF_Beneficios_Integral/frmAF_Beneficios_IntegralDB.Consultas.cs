@@ -120,6 +120,15 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
             return p;
         }
 
+        // vBeneficios_W_Integral no expone el número de expediente: se arma aquí y se repite en el
+        // filtro, porque SQL Server no permite usar el alias del SELECT dentro del WHERE.
+        private const string SqlNumeroExpediente =
+            "CONCAT(RIGHT(CONCAT('00000', O.ID_BENEFICIO), 5), TRIM(O.COD_BENEFICIO), RIGHT(CONCAT('00000', O.CONSEC), 5))";
+
+        private const string SqlFiltroExpediente =
+            " AND (@filtroLike IS NULL OR (" + SqlNumeroExpediente
+            + " LIKE @filtroLike OR O.cedula LIKE @filtroLike OR O.NOMBRE_BENEFICIARIO LIKE @filtroLike))";
+
         // Comando SQL constante y parametrizado (evita SQL dinámico / S2077). Los filtros se aplican
         // como condiciones "@param IS NULL OR ..." para no interpolar texto en el comando.
         private const string SqlMasivaBase = @"
@@ -129,14 +138,13 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                     SELECT COD_GRUPO FROM AFI_BENE_GRUPOS WHERE COD_CATEGORIA LIKE @catLike))
             WHERE O.COD_BENEFICIO IN (SELECT COD_BENEFICIO FROM AFI_BENEFICIOS WHERE COD_CATEGORIA LIKE @catLike)
               AND E.P_FINALIZA = 1 AND E.PROCESO = 'T' AND E.ACTIVO = '1'
-              AND (@filtroLike IS NULL OR (Expediente LIKE @filtroLike OR O.cedula LIKE @filtroLike OR O.NOMBRE_BENEFICIARIO LIKE @filtroLike))
-              AND (@codGrupo IS NULL OR O.COD_BENEFICIO IN (SELECT COD_BENEFICIO FROM AFI_BENEFICIOS WHERE COD_GRUPO = @codGrupo))";
+              AND (@codGrupo IS NULL OR O.COD_BENEFICIO IN (SELECT COD_BENEFICIO FROM AFI_BENEFICIOS WHERE COD_GRUPO = @codGrupo))"
+            + SqlFiltroExpediente;
 
         private const string SqlMasivaCount = "SELECT COUNT(O.ID_BENEFICIO) " + SqlMasivaBase;
 
         private const string SqlMasivaLista =
-            @"SELECT
-                CONCAT(RIGHT(CONCAT('00000', O.ID_BENEFICIO), 5), TRIM(O.COD_BENEFICIO), RIGHT(CONCAT('00000', O.CONSEC), 5)) AS Expediente,
+            "SELECT " + SqlNumeroExpediente + @" AS Expediente,
                 O.REGISTRA_FECHA, O.AUTORIZA_FECHA, O.ID_BENEFICIO, O.CONSEC, O.COD_BENEFICIO, O.Beneficio_Desc,
                 O.MONTO, O.MONTO_APLICADO, O.ESTADO, ISNULL(E.DESCRIPCION, 'SIN DEFINIR') AS estado_desc,
                 O.cedula, O.NOMBRE_BENEFICIARIO, O.registra_user, Categoria_Desc, Estado_Persona, O.TIPO,
@@ -188,8 +196,7 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
         private const string SqlControMensualCount = "SELECT COUNT(*) " + SqlControMensualBase;
 
         private const string SqlControMensualLista =
-            @"SELECT
-                CONCAT(RIGHT(CONCAT('00000', O.ID_BENEFICIO), 5), TRIM(O.COD_BENEFICIO), RIGHT(CONCAT('00000', O.CONSEC), 5)) AS Expediente,
+            "SELECT " + SqlNumeroExpediente + @" AS Expediente,
                 O.REGISTRA_FECHA, O.AUTORIZA_FECHA, O.ID_BENEFICIO, O.CONSEC, O.COD_BENEFICIO, O.Beneficio_Desc, O.MONTO,
                 O.MONTO_APLICADO - COALESCE((SELECT SUM(P.MONTO) FROM AFI_BENE_PAGO P
                     WHERE P.COD_BENEFICIO = O.COD_BENEFICIO AND P.CONSEC = O.CONSEC), 0) AS MONTO_APLICADO,
@@ -197,8 +204,8 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                 O.REGISTRA_USER, O.Categoria_Desc, O.Estado_Persona, O.TIPO,
                 CASE WHEN O.TIPO = 'M' THEN 'Monetario' WHEN O.TIPO = 'P' THEN 'Producto' ELSE 'Ambos' END AS TipoDesc "
             + SqlControMensualBase
-            + @" AND (@filtroLike IS NULL OR (Expediente LIKE @filtroLike OR O.cedula LIKE @filtroLike OR O.NOMBRE_BENEFICIARIO LIKE @filtroLike))
-                 ORDER BY O.REGISTRA_FECHA DESC OFFSET @offset ROWS FETCH NEXT @fetch ROWS ONLY";
+            + SqlFiltroExpediente
+            + @" ORDER BY O.REGISTRA_FECHA DESC OFFSET @offset ROWS FETCH NEXT @fetch ROWS ONLY";
 
         /// <summary>
         /// Reporte de control mensual: pagos registrados por categoría y periodo/mes.
@@ -230,9 +237,8 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
         }
 
         // Comando SQL constante y parametrizado (evita SQL dinámico / S2077).
-        private const string SqlControMensualReporte = @"
-            SELECT
-                CONCAT(RIGHT(CONCAT('00000', O.ID_BENEFICIO), 5), TRIM(O.COD_BENEFICIO), RIGHT(CONCAT('00000', O.CONSEC), 5)) AS Expediente,
+        private const string SqlControMensualReporte =
+            "SELECT " + SqlNumeroExpediente + @" AS Expediente,
                 P.cedula, O.Nombre_beneficiario, O.Beneficio_Desc, P.monto, O.Categoria_Desc,
                 P.REGISTRO_USUARIO AS registra_user, P.REGISTRO_FECHA AS registra_fecha, P.ESTADO, P.ID_PAGO, P.COD_REMESA
             FROM AFI_BENE_PAGO P
