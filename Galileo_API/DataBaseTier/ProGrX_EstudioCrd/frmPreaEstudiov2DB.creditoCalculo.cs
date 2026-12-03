@@ -341,13 +341,6 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 Console.WriteLine($"[RecalcularTasaPlazoCatalogo] CatalogoRango result: plazo={plazo} tasa={tasa}");
             }
 
-            var plazoBono = CalcularBonoPlazoMembresia(
-                connection, parametros.Cedula, parametros.Garantia);
-            if (plazoBono > 0)
-            {
-                plazo = plazoBono;
-            }
-
             var tasaPtsBono = 0m;
             var estadoTrim = parametros.Estado.Trim();
             if (estadoTrim.Equals("R", StringComparison.OrdinalIgnoreCase) || estadoTrim.Equals("P", StringComparison.OrdinalIgnoreCase))
@@ -359,10 +352,17 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     parametros.Garantia,
                     parametros.Destino,
                     plazo);
+                var plazoBono = CalcularBonoPlazoMembresia(
+                    connection, parametros.Cedula, parametros.Garantia);
                 if (bono > 0)
                 {
                     tasa -= bono;
                     tasaPtsBono = bono;
+                }
+
+                if (plazoBono > 0)
+                {
+                    plazo = plazoBono;
                 }
             }
 
