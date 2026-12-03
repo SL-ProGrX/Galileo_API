@@ -2,6 +2,7 @@ using Dapper;
 using Galileo.Models;
 using Galileo.Models.ERROR;
 using Galileo.Models.INV;
+using Microsoft.Data.SqlClient;
 using System.Data;
 using System.Text;
 
@@ -125,13 +126,88 @@ namespace Galileo.DataBaseTier
         }
 
         /// <summary>
-        /// Obtiene el siguiente código de producto disponible.
+        /// Obtiene el siguiente código de producto disponible, omitiendo los que ya fueron registrados manualmente.
         /// </summary>
         /// <param name="connection">Conexión activa.</param>
         /// <returns>Código de producto generado.</returns>
         private static string ObtenerSiguienteCodigoProducto(IDbConnection connection)
         {
-            return connection.QueryFirstOrDefault<string>("select FORMAT(NEXT VALUE FOR SeqPv_Productos, '000000')") ?? string.Empty;
+            string codigo;
+            do
+            {
+                codigo = connection.QuerySingle<string>("select FORMAT(NEXT VALUE FOR SeqPv_Productos, '000000')");
+            }
+            while (connection.ExecuteScalar<int>(
+                "SELECT COUNT(1) FROM PV_PRODUCTOS WHERE COD_PRODUCTO = @codigo",
+                new { codigo }) > 0);
+
+            return codigo;
+        }
+
+        /// <summary>
+        /// Valida que la sublínea indicada exista y pertenezca a la línea del producto.
+        /// </summary>
+        /// <param name="connection">Conexión activa.</param>
+        /// <param name="producto">Producto a validar.</param>
+        private static void ValidarSublinea(IDbConnection connection, ProductoDto producto)
+        {
+            if (string.IsNullOrWhiteSpace(producto.Cod_Linea_Sub))
+            {
+                throw new InvalidOperationException("Debe seleccionar la sublínea del producto.");
+            }
+
+            var existe = connection.ExecuteScalar<int>(
+                @"SELECT COUNT(1) FROM PV_PROD_CLASIFICA_SUB
+                  WHERE COD_PRODCLAS = @Cod_Prodclas
+                    AND CONVERT(VARCHAR(10), COD_LINEA_SUB) = @Cod_Linea_Sub",
+                new { producto.Cod_Prodclas, producto.Cod_Linea_Sub });
+
+            if (existe == 0)
+            {
+                throw new InvalidOperationException(
+                    $"La sublínea {producto.Cod_Linea_Sub} no pertenece a la línea {producto.Cod_Prodclas}.");
+            }
+        }
+
+        /// <summary>
+        /// Valida el producto y ejecuta el guardado traduciendo los errores de base de datos a un texto comprensible.
+        /// </summary>
+        /// <param name="connection">Conexión activa.</param>
+        /// <param name="producto">Producto a guardar.</param>
+        /// <param name="guardar">Operación de guardado.</param>
+        /// <returns>Código devuelto por el procedimiento.</returns>
+        private static int GuardarProducto(IDbConnection connection, ProductoDto producto, Func<int> guardar)
+        {
+            ValidarSublinea(connection, producto);
+
+            try
+            {
+                return guardar();
+            }
+            catch (SqlException ex)
+            {
+                throw new InvalidOperationException(DescribirErrorProducto(ex.Number, producto.Cod_Producto, ex.Message), ex);
+            }
+        }
+
+        /// <summary>
+        /// Traduce el número de error de SQL Server a un mensaje para el usuario.
+        /// </summary>
+        /// <param name="numero">Número de error de SQL Server.</param>
+        /// <param name="codProducto">Código del producto.</param>
+        /// <param name="detalle">Mensaje original.</param>
+        /// <returns>Mensaje explicativo.</returns>
+        private static string DescribirErrorProducto(int numero, string codProducto, string detalle)
+        {
+            return numero switch
+            {
+                2601 or 2627 => $"Ya existe un producto registrado con el código {codProducto}.",
+                547 => "La línea, marca, unidad u otro dato relacionado no existe en los catálogos.",
+                515 => "Falta completar un dato obligatorio del producto.",
+                2628 or 8152 => "Uno de los textos digitados supera el largo permitido.",
+                8115 => "Uno de los montos o porcentajes digitados supera el valor permitido.",
+                _ => $"No se pudo guardar el producto {codProducto}: {detalle}"
+            };
         }
 
         /// <summary>
@@ -335,10 +411,10 @@ namespace Galileo.DataBaseTier
             var result = DbHelper.ExecuteSingleQuery<ProductoDto>(
                 CreatePortalDb(),
                 CodEmpresa,
-                @"SELECT CONCAT(FORMAT(Cs.COD_PRODCLAS, ' 0'),
-                                FORMAT(ISNULL(Cs.NIVEL,'00'), ' 0'),
-                                FORMAT(ISNULL(Cs.COD_LINEA_SUB_MADRE,1), ' 0'),
-                                FORMAT(ISNULL(Cs.COD_LINEA_SUB,1), ' ')) AS CODIGO,
+                @"SELECT CONCAT(Cs.COD_PRODCLAS, ' · ',
+                                ISNULL(Cs.NIVEL, 0), ' · ',
+                                ISNULL(Cs.COD_LINEA_SUB_MADRE, 1), ' · ',
+                                Cs.COD_LINEA_SUB) AS CODIGO,
                          P.*,C.descripcion AS ProdClass,U.descripcion AS UnidadDesc,M.Descripcion AS MarcaDesc,
                          isnull(Cs.Descripcion,'') AS LineaSub,
                          isnull(P.COD_LINEA_SUB,'') AS LineaSubCod
@@ -406,17 +482,17 @@ namespace Galileo.DataBaseTier
         /// </summary>
         /// <param name="CodEmpresa">Código de la empresa.</param>
         /// <param name="request">Datos del producto.</param>
-        /// <returns>Resultado de la operación.</returns>
-        public ErrorDto Producto_Insertar(int CodEmpresa, ProductoDto request)
+        /// <returns>Resultado de la operación con el código asignado al producto.</returns>
+        public ErrorDto<string> Producto_Insertar(int CodEmpresa, ProductoDto request)
         {
             var result = DbHelper.WithConn<int>(CreatePortalDb(), CodEmpresa, connection =>
             {
-                if (request.Cod_Producto == "0")
+                if (string.IsNullOrWhiteSpace(request.Cod_Producto) || request.Cod_Producto == "0")
                 {
                     request.Cod_Producto = ObtenerSiguienteCodigoProducto(connection);
                 }
 
-                return connection.QueryFirstOrDefault<int>(
+                return GuardarProducto(connection, request, () => connection.QueryFirstOrDefault<int>(
                     "[spINV_W_Producto_Agregar]",
                     new
                     {
@@ -453,7 +529,7 @@ namespace Galileo.DataBaseTier
                         Cant_Presentacion = request.Cant_Presentacion,
                         Volumen = request.Volumen
                     },
-                    commandType: CommandType.StoredProcedure);
+                    commandType: CommandType.StoredProcedure));
             });
 
             if (result.Code == 0 && result.Result == 0)
@@ -465,10 +541,10 @@ namespace Galileo.DataBaseTier
                     $@"Se inserta el producto {request.Cod_Producto}",
                     request.User_Modifica);
 
-                return DbHelper.OkResponse("Ok");
+                return DbHelper.CreateOkResponse(request.Cod_Producto);
             }
 
-            return DbHelper.ErrorResponse(result.Description ?? "Error al insertar el producto.", result.Code != 0 ? result.Code.GetValueOrDefault(-1) : result.Result);
+            return DbHelper.CreateErrorResponse(result.Description ?? "Error al insertar el producto.", result.Code != 0 ? result.Code.GetValueOrDefault(-1) : result.Result, string.Empty);
         }
 
         /// <summary>
@@ -480,7 +556,7 @@ namespace Galileo.DataBaseTier
         public ErrorDto Producto_Actualizar(int CodEmpresa, ProductoDto request)
         {
             var result = DbHelper.WithConn<int>(CreatePortalDb(), CodEmpresa, connection =>
-                connection.QueryFirstOrDefault<int>(
+                GuardarProducto(connection, request, () => connection.QueryFirstOrDefault<int>(
                     "[spINV_W_Producto_Editar]",
                     new
                     {
@@ -517,7 +593,7 @@ namespace Galileo.DataBaseTier
                         Cant_Presentacion = request.Cant_Presentacion,
                         Volumen = request.Volumen
                     },
-                    commandType: CommandType.StoredProcedure));
+                    commandType: CommandType.StoredProcedure)));
 
             if (result.Code == 0 && result.Result == 0)
             {

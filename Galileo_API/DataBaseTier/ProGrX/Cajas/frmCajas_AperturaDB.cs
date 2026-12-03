@@ -19,6 +19,12 @@ namespace Galileo.DataBaseTier.ProGrX.Cajas
         private const string MensajeOk = "Ok";
         private const int CodigoErrorValidacion = -2;
 
+        internal const string MensajeClaveSinDefinir =
+            "Aún no ha definido la clave de esta caja. Defínala en Cambio de Clave de Cajas.";
+
+        internal const string QueryClaveSinDefinir = @"SELECT COUNT(*) FROM cajas_usuarios
+            WHERE usuario = @Usuario AND cod_caja = @CodCaja AND ISNULL(contrasena, '') = '';";
+
         private static ErrorDto<T> CrearRespuestaOk<T>(T? result = default)
         {
             return new ErrorDto<T>
@@ -196,7 +202,16 @@ namespace Galileo.DataBaseTier.ProGrX.Cajas
                 return DbHelper.CreateOkResponse();
             }
 
-            return DbHelper.ErrorResponse("No se encuentra autorizado para utilizar esta caja...", -2);
+            var sinClave = DbHelper.ExecuteSingleQuery<int>(
+                _portalDb,
+                CodEmpresa,
+                QueryClaveSinDefinir,
+                0,
+                new { Usuario, CodCaja });
+
+            return DbHelper.ErrorResponse(
+                sinClave.Result > 0 ? MensajeClaveSinDefinir : "No se encuentra autorizado para utilizar esta caja...",
+                CodigoErrorValidacion);
         }
 
         /// <summary>

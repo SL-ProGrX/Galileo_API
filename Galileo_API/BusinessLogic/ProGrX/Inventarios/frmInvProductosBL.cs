@@ -64,7 +64,7 @@ namespace Galileo.BusinessLogic
             return _db.Producto_Actualizar(CodEmpresa, request);
         }
 
-        public ErrorDto Producto_Insertar(int CodEmpresa, ProductoDto request)
+        public ErrorDto<string> Producto_Insertar(int CodEmpresa, ProductoDto request)
         {
             return _db.Producto_Insertar(CodEmpresa, request);
         }

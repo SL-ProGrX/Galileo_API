@@ -502,8 +502,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_Procesos
                         "spPrm_CA_Remesa_Autorizaciones",
                         new
                         {
-                            Remesa = request.numero_generacion,
-                            Tarjeta = referencia,
+                            NGeneracion = request.numero_generacion,
+                            Referencia = referencia,
                             Autorizacion = autorizacion,
                             Estado = estado,
                             Usuario = (request.usuario ?? string.Empty).Trim()
@@ -541,7 +541,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Procesos
                     "spPrm_CA_Remesa_Cierra",
                     new
                     {
-                        Remesa = numeroGeneracion,
+                        NGeneracion = numeroGeneracion,
                         Usuario = usuario.Trim()
                     },
                     commandType: CommandType.StoredProcedure,
@@ -576,11 +576,11 @@ namespace Galileo_API.DataBaseTier.ProGrX_Procesos
                     "spPrm_CA_Abonos_Aplica",
                     new
                     {
-                        Remesa = request.numero_generacion,
+                        NGeneracion = request.numero_generacion,
                         Usuario = request.usuario.Trim(),
                         TipoDoc = request.tipo_documento.Trim(),
                         Documento = request.numero_documento.Trim(),
-                        Proceso = request.lote
+                        Top = request.lote
                     },
                     commandType: CommandType.StoredProcedure,
                     commandTimeout: 0);
@@ -637,9 +637,9 @@ namespace Galileo_API.DataBaseTier.ProGrX_Procesos
                     new
                     {
                         TipoDoc = request.tipo_documento.Trim(),
-                        Documento = request.numero_documento.Trim(),
+                        NumDoc = request.numero_documento.Trim(),
                         Usuario = request.usuario.Trim(),
-                        Remesa = request.numero_generacion
+                        NGeneracion = request.numero_generacion
                     },
                     commandType: CommandType.StoredProcedure,
                     commandTimeout: 0);
