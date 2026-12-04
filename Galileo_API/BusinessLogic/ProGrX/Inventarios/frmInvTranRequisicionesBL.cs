@@ -53,6 +53,30 @@ namespace Galileo.BusinessLogic
             return _db.InvTranRequisicion_Actualizar(CodEmpresa, request);
         }
 
+        public ErrorDto InvTranRequisicion_Autorizacion_Validar(
+            int CodEmpresa,
+            int CodRequisicion,
+            string usuario)
+        {
+            return _db.InvTranRequisicion_Autorizacion_Validar(
+                CodEmpresa,
+                CodRequisicion,
+                usuario);
+        }
+
+        public ErrorDto InvTranRequisicion_Resolver(
+            int CodEmpresa,
+            int CodRequisicion,
+            string resolucion,
+            string usuario)
+        {
+            return _db.InvTranRequisicion_Resolver(
+                CodEmpresa,
+                CodRequisicion,
+                resolucion,
+                usuario);
+        }
+
         public ErrorDto InvTranRequesicion_Eliminar(
             int CodEmpresa,
             int CodRequisicion)
