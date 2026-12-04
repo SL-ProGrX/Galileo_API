@@ -34,7 +34,10 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
         private static void AgregarPolizaExterna(IDbConnection conn, List<Dictionary<string, object?>> rows)
         {
             var polizas = new Dictionary<string, IDictionary<string, object>>();
-            foreach (IDictionary<string, object> poliza in conn.Query(SqlPolizasExternasActivas, commandTimeout: CommandTimeoutSeconds))
+            var filasPolizas = conn.Query(SqlPolizasExternasActivas, commandTimeout: CommandTimeoutSeconds)
+                .Cast<IDictionary<string, object>>();
+
+            foreach (var poliza in filasPolizas)
             {
                 // Si una operación tiene varias pólizas activas, prevalece la registrada de última.
                 polizas[Convert.ToString(poliza["ID_SOLICITUD"]) ?? string.Empty] = poliza;
