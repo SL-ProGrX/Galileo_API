@@ -252,23 +252,35 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             Col(GridConstants.Fields.Telefono, GridConstants.Titles.Telefono, 2000, GridConstants.Align.Center),
                 };
 
-            static IEnumerable<GridColumnDto> CreditoCRD()
+            static GridColumnDto CrdOperacion()
+                => Col("CREDITO_OPERACION", GridConstants.Titles.CrdOperacion, 2000, GridConstants.Align.Center);
+
+            static GridColumnDto CrdCodigo(string title = GridConstants.Titles.CrdCodigo)
+                => Col("CREDITO_CODIGO", title, 1500, GridConstants.Align.Center);
+
+            static GridColumnDto CrdMonto()
+                => Col(GridConstants.Fields.CreditoMonto, GridConstants.Titles.CrdMonto, 1500, GridConstants.Align.Right, GridConstants.Formats.Numeric2);
+
+            static GridColumnDto CrdSaldo()
+                => Col(GridConstants.Fields.CreditoSaldo, GridConstants.Titles.CrdSaldo, 1500, GridConstants.Align.Right, GridConstants.Formats.Numeric2);
+
+            static IEnumerable<GridColumnDto> CrdEstadoYOps()
                 => new[]
                 {
-            Col("CREDITO_OPERACION", GridConstants.Titles.CrdOperacion, 2000, GridConstants.Align.Center),
-            Col("CREDITO_CODIGO",    GridConstants.Titles.CrdCodigo,    1500, GridConstants.Align.Center),
-            Col(GridConstants.Fields.CreditoMonto, GridConstants.Titles.CrdMonto, 1500, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
-            Col(GridConstants.Fields.CreditoSaldo, GridConstants.Titles.CrdSaldo, 1500, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
             Col("CREDITO_ESTADO",    GridConstants.Titles.CrdEstado,    2000, GridConstants.Align.Center),
             Col("VINCULADAS",        GridConstants.Titles.CrdOps,       2000, GridConstants.Align.Center),
                 };
 
+            static IEnumerable<GridColumnDto> CreditoCRD()
+                => new[] { CrdOperacion(), CrdCodigo(), CrdMonto(), CrdSaldo() }
+                    .Concat(CrdEstadoYOps());
+
             static IEnumerable<GridColumnDto> PolizaBase(int widthOperacion = 1100)
                 => new[]
                 {
-            Col("ID_SOLICITUD", "Pol.Operación", widthOperacion, GridConstants.Align.Center),
+            Col("ID_SOLICITUD", GridConstants.Titles.NumRetencionPoliza, widthOperacion, GridConstants.Align.Center),
             Col("COD_POLIZA", "Pol.Código", widthOperacion, GridConstants.Align.Center),
-            Col("CODIGO", "Pol.Retención", widthOperacion, GridConstants.Align.Center),
+            Col("CODIGO", GridConstants.Titles.PolRetencion, widthOperacion, GridConstants.Align.Center),
                 };
 
             // Vehículo: PREN vs PVEH (parámetro mata el copy/paste)
@@ -277,8 +289,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 var baseVeh = new List<GridColumnDto>
         {
             Col("USO", incluyeMotorYChasis ? "Uso del Vehículo" : "Uso", 2000),
-            Col("PLACA", "Placa", 2000),
-            Col("ID_PROVISIONAL", "Id Provisional", 2000),
+            Col("PLACA", "PLACA REGISTRAL", 2000),
+            Col("ID_PROVISIONAL", "PLACA PROVISIONAL", 2000),
             Col("MARCA_DESC", "Marca", 2000),
             Col("MODELO_DESC", "Modelo", 2000),
             Col("PRESENTACION_DESC", "Presentación", 2000),
@@ -346,17 +358,17 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
 
             Col("Nombre_Completo", GridConstants.Titles.NombreCompleto, 4000),
 
-            Col(CampoPolOperacion, "Pol Operación", 2000, GridConstants.Align.Center),
+            CrdCodigo("COD LINEA CREDITO"),
+            Col(CampoPolOperacion, GridConstants.Titles.NumRetencionPoliza, 2000, GridConstants.Align.Center),
+            CrdMonto(),
+            CrdSaldo(),
+                }
+                .Concat(CrdEstadoYOps())
+                .Concat(new[]
+                {
             Col("cod_poliza", "Pol.Código", 1500, GridConstants.Align.Center),
-            Col("Codigo", "Pol.Retención", 1500, GridConstants.Align.Center),
-
-            Col("Credito_Operacion", GridConstants.Titles.CrdOperacion, 2000, GridConstants.Align.Center),
-            Col("Credito_Codigo",    GridConstants.Titles.CrdCodigo,    1500, GridConstants.Align.Center),
-            Col("Credito_Monto",     GridConstants.Titles.CrdMonto,     1500, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
-            Col("Credito_Saldo",     GridConstants.Titles.CrdSaldo,     1500, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
-            Col("Credito_Estado",    GridConstants.Titles.CrdEstado,    2000, GridConstants.Align.Center),
-            Col("Vinculadas",        GridConstants.Titles.CrdOps,       2000, GridConstants.Align.Center),
-                };
+            Col("Codigo", GridConstants.Titles.PolRetencion, 1500, GridConstants.Align.Center),
+                });
 
             // ============================================================
             // FACTORIES por tipo (cada uno sólo compone bloques)
@@ -409,13 +421,11 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 Col("PROVINCIA_DESC", "Provincia", 2000),
                 Col("CANTON_DESC", "Cantón", 2000),
                 Col("DISTRITO_DESC", "Distrito", 2000),
-                Col("DIRECCION", "Dirección Completa", 3000),
+                Col("DIRECCION", "Dirección Completa DE LA GARANTIA", 3000),
 
                 Col(GridConstants.Fields.CreditoMonto, "Monto del Crédito", 1800, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
                 Col("ValorConstruccion", "Monto de Construcción", 1800, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
                 Col(GridConstants.Fields.CreditoSaldo, "Saldo del Crédito", 1800, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
-
-                Col("ID_SOLICITUD", "No. Operación", 2000),
 
                 Col("NumeroFinca", "No. Finca", 2000),
                 Col("AreaFinca", "Area Finca", 2000),
@@ -423,10 +433,16 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
 
                 Col(GridConstants.Fields.Movimiento, "Tipo", 2000),
 
+                CrdCodigo(),
+                Col("ID_SOLICITUD", "No. Operación", 2000),
+                    })
+                    .Concat(CrdEstadoYOps())
+                    .Concat(new[]
+                    {
                 Col("COD_POLIZA", "Cod.Póliza", 1100, GridConstants.Align.Center),
                 Col("CODIGO", "Cod.Retención", 1100, GridConstants.Align.Center),
-                    })
-                    .Concat(CreditoCRD());
+                CrdOperacion(),
+                    });
 
             Map["PINCC"] = () => Map["PINC"]();
 
