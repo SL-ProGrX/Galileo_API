@@ -2,6 +2,7 @@ using Galileo.BusinessLogic;
 using Galileo.Models;
 using Galileo.Models.ERROR;
 using Galileo.Models.INV;
+using Galileo_API.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -91,6 +92,31 @@ namespace Galileo.Controllers
                 CodEmpresa,
                 CodRequisicion,
                 producLineas);
+        }
+
+        [HttpGet("InvTranRequisicion_Autorizacion_Validar")]
+        public ErrorDto InvTranRequisicion_Autorizacion_Validar(
+            int CodEmpresa,
+            int CodRequisicion)
+        {
+            return _bl.InvTranRequisicion_Autorizacion_Validar(
+                CodEmpresa,
+                CodRequisicion,
+                User.ObtenerUsuario());
+        }
+
+        [ValidateAntiForgeryToken]
+        [HttpPost("InvTranRequisicion_Resolver")]
+        public ErrorDto InvTranRequisicion_Resolver(
+            int CodEmpresa,
+            int CodRequisicion,
+            string resolucion)
+        {
+            return _bl.InvTranRequisicion_Resolver(
+                CodEmpresa,
+                CodRequisicion,
+                resolucion,
+                User.ObtenerUsuario());
         }
 
         [HttpGet("InvTranPlantilla_Obtener")]

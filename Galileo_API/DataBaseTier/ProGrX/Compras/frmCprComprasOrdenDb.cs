@@ -9,7 +9,7 @@ using System.Globalization;
 
 namespace Galileo.DataBaseTier
 {
-    public class FrmCprComprasOrdenDB
+    public partial class FrmCprComprasOrdenDB
     {
         private const string ErrorLiteral = "Ocurrió un error inesperado.";
         private const string BitacoraMovimientoRegistra = "Registra";
@@ -230,19 +230,6 @@ namespace Galileo.DataBaseTier
             });
         }
 
-        private ErrorDto OrdenCosto_Actualiza(int codEmpresa, string codCompra, string usuario)
-        {
-            return DbHelper.WithConn(_portalDb, codEmpresa, conn =>
-            {
-                EnsureOpen(conn);
-
-                const string procedure = "spCRP_W_CostosArticulos_Actualizar";
-                conn.Execute(procedure, new { Boleta = codCompra, Usuario = usuario }, commandType: CommandType.StoredProcedure);
-
-                return DbHelper.OkResponse("ok");
-            }).Result ?? DbHelper.ErrorResponse(ErrorLiteral, -1);
-        }
-
         // ===========================
         //  GUARDAR COMPRA DESDE ORDEN
         // ===========================
@@ -254,6 +241,11 @@ namespace Galileo.DataBaseTier
 
             var valida = ValidarCompraOrden(codEmpresa, orden);
             if (valida.Code != 0) return valida;
+
+            // Existencias y costos previos: se leen antes de que la compra afecte el inventario
+            var costos = CostosBase_Obtener(codEmpresa, orden);
+            if (costos.Code != 0 || costos.Result == null)
+                return DbHelper.ErrorResponse(costos.Description ?? ErrorLiteral, costos.Code ?? -1);
 
             var r = DbHelper.WithConn<ErrorDto>(_portalDb, codEmpresa, conn =>
             {
@@ -278,12 +270,12 @@ namespace Galileo.DataBaseTier
                     var det = GuardarCompraDetalle(conn, tx, codEmpresa, orden, consecutivo);
                     if (det.Code != 0) return Rollback(tx, det);
 
-                    // Estados / costos / actualizaciones
-                    _mComprasDb.sbCprOrdenesDespacho(codEmpresa, orden.cod_orden);
-                    _ = OrdenCosto_Actualiza(codEmpresa, consecutivo, orden.genera_user);
-                    _mComprasDb.FacturaOrdenes_Actualizar(codEmpresa, orden.cod_factura, orden.cod_proveedor);
-
                     tx.Commit();
+
+                    // Estados / costos / actualizaciones: usan otra conexión, requieren la compra confirmada
+                    _ = _mComprasDb.sbCprOrdenesDespacho(codEmpresa, orden.cod_orden);
+                    _ = CostoArticulos_Actualiza(codEmpresa, costos.Result);
+                    _ = _mComprasDb.FacturaOrdenes_Actualizar(codEmpresa, orden.cod_factura, orden.cod_proveedor);
 
                     // No hacemos await aquí para no cambiar la firma pública
                     _ = CorreoNotificaRegistraFactura_Enviar(codEmpresa, orden.factura, orden.genera_user, orden.cod_proveedor);
@@ -614,7 +606,7 @@ WHERE cod_factura = @CodFactura AND cod_proveedor = @CodProveedor;";
                 var ins = InsertarLineaCompra(conn, tx, orden, item, linea);
                 if (ins.Code != 0) return ins;
 
-                _ = ActualizarDespachoOrden(conn, tx, orden.cod_orden, item.cod_producto);
+                _ = ActualizarDespachoOrden(conn, tx, orden.cod_orden, item);
 
                 // Activos (si aplica)
                 var activos = BuscoArticulosActivos(conn, tx, ctx, item);
@@ -658,14 +650,14 @@ VALUES
             return DbHelper.CreateOkResponse();
         }
 
-        private static ErrorDto ActualizarDespachoOrden(IDbConnection conn, IDbTransaction tx, string codOrden, string codProducto)
+        private static ErrorDto ActualizarDespachoOrden(IDbConnection conn, IDbTransaction tx, string codOrden, OrdenCompraDetalleData item)
         {
             const string sql = @"
 UPDATE cpr_ordenes_detalle
-SET cantidad_despachada = ISNULL(cantidad_despachada,0)
+SET cantidad_despachada = ISNULL(cantidad_despachada,0) + @Cantidad
 WHERE cod_producto = @CodProducto AND cod_orden = @CodOrden;";
 
-            conn.Execute(sql, new { CodProducto = codProducto, CodOrden = codOrden }, transaction: tx);
+            conn.Execute(sql, new { Cantidad = item.cantidad, CodProducto = item.cod_producto, CodOrden = codOrden }, transaction: tx);
             return DbHelper.CreateOkResponse();
         }
 
@@ -885,16 +877,25 @@ WHERE cod_orden = @CodOrden AND COD_PRODUCTO = @CodProducto;";
             const string qTotalOrd = "SELECT TOTAL FROM CPR_ORDENES WHERE COD_ORDEN = @CodOrden;";
             var totalOrd = conn.Query<decimal>(qTotalOrd, new { CodOrden = orden.cod_orden }).FirstOrDefault();
 
-            const string qTotalFac = "SELECT ISNULL(SUM(TOTAL), 0) FROM CPR_COMPRAS WHERE COD_ORDEN = @CodOrden;";
-            var totalFac = conn.Query<decimal>(qTotalFac, new { CodOrden = orden.cod_orden }).FirstOrDefault();
+            // Sin compras registradas para la orden: solo se compara el total de esta compra contra el total de la orden.
+            const string qCantFac = "SELECT COUNT(*) FROM CPR_COMPRAS WHERE COD_ORDEN = @CodOrden;";
+            var tieneFacturas = conn.Query<int>(qCantFac, new { CodOrden = orden.cod_orden }).FirstOrDefault() > 0;
 
-            var totalNueva = CalcularTotalLineas(orden.lineas);
+            const string qTotalFac = "SELECT ISNULL(SUM(TOTAL), 0) FROM CPR_COMPRAS WHERE COD_ORDEN = @CodOrden;";
+            var totalFac = tieneFacturas
+                ? conn.Query<decimal>(qTotalFac, new { CodOrden = orden.cod_orden }).FirstOrDefault()
+                : 0m;
+
+            var totalNueva = Math.Round(CalcularTotalLineas(orden.lineas), 2, MidpointRounding.AwayFromZero);
+            var totalAcumulado = totalNueva + totalFac;
 
             // Los totales se guardan con 2 decimales: se compara en céntimos
-            if (Math.Round(totalNueva + totalFac, 2, MidpointRounding.AwayFromZero) > totalOrd)
+            if (Math.Round(totalAcumulado, 2, MidpointRounding.AwayFromZero) > totalOrd)
             {
                 result.Code = -1;
-                result.Description = "El total de la factura no puede ser mayor al total de la orden";
+                result.Description = tieneFacturas
+                    ? $"El total facturado de la orden ({totalAcumulado:N2}: {totalFac:N2} ya registrado + {totalNueva:N2} de esta compra) supera el total de la orden ({totalOrd:N2})"
+                    : $"El total de la compra ({totalNueva:N2}) no puede ser mayor al total de la orden ({totalOrd:N2})";
             }
 
             return result;

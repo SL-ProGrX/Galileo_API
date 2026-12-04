@@ -108,18 +108,31 @@ namespace Galileo.DataBaseTier
             connection.Execute(
                 """
                 INSERT INTO pv_requi_detalle
-                    (linea, cod_requisicion, cod_producto, cantidad, despacho)
+                    (linea, cod_requisicion, cod_producto, cantidad, despacho,
+                     cod_bodega)
                 VALUES
-                    (@Linea, @CodRequisicion, @CodProducto, @Cantidad, 0)
+                    (@Linea, @CodRequisicion, @CodProducto, @Cantidad, 0,
+                     @CodBodega)
                 """,
                 new
                 {
                     Linea = linea,
                     CodRequisicion = codRequisicion,
                     CodProducto = item.cod_producto.Trim(),
-                    Cantidad = item.cantidad
+                    Cantidad = item.cantidad,
+                    CodBodega = InvTranRequisiciones_Texto_Opcional(item.cod_bodega)
                 },
                 transaction);
+        }
+
+        /// <summary>
+        /// Normaliza un texto opcional para almacenarlo como nulo cuando está vacío.
+        /// </summary>
+        /// <param name="valor">Texto recibido.</param>
+        /// <returns>Texto sin espacios o null.</returns>
+        private static string? InvTranRequisiciones_Texto_Opcional(string? valor)
+        {
+            return string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
         }
 
         /// <summary>
@@ -198,10 +211,14 @@ namespace Galileo.DataBaseTier
                        P.costo_regular AS costo,
                        P.costo_regular AS costo_registrado,
                        D.cantidad * P.costo_regular AS total,
-                       ISNULL(D.despacho, 0) AS despacho
+                       ISNULL(D.despacho, 0) AS despacho,
+                       RTRIM(ISNULL(D.cod_bodega, '')) AS cod_bodega,
+                       ISNULL(B.descripcion, '') AS bodega
                 FROM pv_requi_detalle D
                 INNER JOIN pv_productos P
                     ON D.cod_producto = P.cod_producto
+                LEFT JOIN pv_bodegas B
+                    ON D.cod_bodega = B.cod_bodega
                 WHERE D.cod_requisicion = @CodRequisicion
                 ORDER BY D.linea
                 """,

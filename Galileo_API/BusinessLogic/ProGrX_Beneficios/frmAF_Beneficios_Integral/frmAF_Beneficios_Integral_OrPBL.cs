@@ -38,6 +38,10 @@ namespace Galileo.BusinessLogic.ProGrX_Beneficios
         public ErrorDto<List<AfBeneIntegralCuentasLista>> CuentasBancariasLista_Obtener(int CodCliente, string? Cedula, int CodBanco)
             => _db.CuentasBancariasLista_Obtener(CodCliente, Cedula, CodBanco);
 
+        /// <summary>Nombre y correo del destinatario según su identificación.</summary>
+        public ErrorDto<AfiBeneDestinatario?> Destinatario_Obtener(int CodCliente, string? Identificacion)
+            => _db.Destinatario_Obtener(CodCliente, Identificacion);
+
         /// <summary>Lista de productos.</summary>
         public ErrorDto<List<AfiBeneProductos>> ProductosLista_Obtener(int CodCliente)
             => _db.ProductosLista_Obtener(CodCliente);
