@@ -34,10 +34,10 @@ namespace Galileo_API.Controllers.ProGrX_Procesos
             return _bl.CC_CA_Tarjetas_Vincula_Tarjetas_Consultar(codEmpresa, request);
         }
 
-        [HttpGet("CC_CA_Tarjetas_Vincula_Operaciones_Consultar")]
+        [HttpPost("CC_CA_Tarjetas_Vincula_Operaciones_Consultar")]
         public ErrorDto<List<CcCaTarjetasOperacionData>> CC_CA_Tarjetas_Vincula_Operaciones_Consultar(
             [FromQuery] int codEmpresa,
-            [FromQuery] CcCaTarjetasOperacionesRequest request)
+            [FromBody] CcCaTarjetasOperacionesRequest request)
         {
             return _bl.CC_CA_Tarjetas_Vincula_Operaciones_Consultar(codEmpresa, request);
         }
@@ -70,20 +70,23 @@ namespace Galileo_API.Controllers.ProGrX_Procesos
             if (usuario is null)
                 return Unauthorized();
 
-            return _bl.CC_CA_Tarjetas_Vincula_Operacion_Vincular(codEmpresa, usuario, request);
+            return _bl.CC_CA_Tarjetas_Vincula_Operacion_Vincular(
+                codEmpresa, usuario, request);
         }
 
-        [HttpDelete("CC_CA_Tarjetas_Vincula_Operacion_Desvincular")]
+        // POST evita colocar el número completo de tarjeta en la URL.
+        [HttpPost("CC_CA_Tarjetas_Vincula_Operacion_Desvincular")]
         [ValidateAntiForgeryToken]
         public ActionResult<ErrorDto<CcCaTarjetasProcesoData>> CC_CA_Tarjetas_Vincula_Operacion_Desvincular(
             [FromQuery] int codEmpresa,
-            [FromQuery] CcCaTarjetasOperacionRequest request)
+            [FromBody] CcCaTarjetasOperacionRequest request)
         {
             var usuario = CC_CA_Tarjetas_Vincula_Usuario_Obtener();
             if (usuario is null)
                 return Unauthorized();
 
-            return _bl.CC_CA_Tarjetas_Vincula_Operacion_Desvincular(codEmpresa, usuario, request);
+            return _bl.CC_CA_Tarjetas_Vincula_Operacion_Desvincular(
+                codEmpresa, usuario, request);
         }
 
         [HttpPost("CC_CA_Tarjetas_Vincula_Automatica_Ejecutar")]
@@ -95,7 +98,8 @@ namespace Galileo_API.Controllers.ProGrX_Procesos
             if (usuario is null)
                 return Unauthorized();
 
-            return _bl.CC_CA_Tarjetas_Vincula_Automatica_Ejecutar(codEmpresa, usuario);
+            return _bl.CC_CA_Tarjetas_Vincula_Automatica_Ejecutar(
+                codEmpresa, usuario);
         }
 
         [HttpPost("CC_CA_Tarjetas_Vincula_Notificaciones_Enviar")]
@@ -108,7 +112,8 @@ namespace Galileo_API.Controllers.ProGrX_Procesos
             if (usuario is null)
                 return Unauthorized();
 
-            return _bl.CC_CA_Tarjetas_Vincula_Notificaciones_Enviar(codEmpresa, usuario, request);
+            return _bl.CC_CA_Tarjetas_Vincula_Notificaciones_Enviar(
+                codEmpresa, usuario, request);
         }
 
         [HttpPost("CC_CA_Tarjetas_Vincula_Boleta_Obtener")]
@@ -121,7 +126,8 @@ namespace Galileo_API.Controllers.ProGrX_Procesos
             if (usuario is null)
                 return Unauthorized();
 
-            return _bl.CC_CA_Tarjetas_Vincula_Boleta_Obtener(codEmpresa, usuario, request);
+            return _bl.CC_CA_Tarjetas_Vincula_Boleta_Obtener(
+                codEmpresa, usuario, request);
         }
 
         private string? CC_CA_Tarjetas_Vincula_Usuario_Obtener()
