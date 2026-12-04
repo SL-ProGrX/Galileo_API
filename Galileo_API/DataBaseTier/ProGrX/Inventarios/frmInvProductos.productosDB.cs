@@ -109,6 +109,8 @@ namespace Galileo.DataBaseTier
         /// <param name="producto">Producto a normalizar.</param>
         private static void NormalizarProducto(ProductoDto producto)
         {
+            producto.Cod_Unidad = producto.Cod_Unidad?.TrimEnd() ?? string.Empty;
+            producto.Presentacion = producto.Presentacion?.TrimEnd() ?? string.Empty;
             producto.Inventario_Calculabool = producto.Inventario_Calcula == "S";
             producto.Lotesbool = producto.Lotes == 1;
         }
