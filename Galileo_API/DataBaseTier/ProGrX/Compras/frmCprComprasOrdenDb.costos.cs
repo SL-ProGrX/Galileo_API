@@ -56,7 +56,6 @@ namespace Galileo.DataBaseTier
             const string sqlBodegas = "SELECT cod_bodega FROM pv_bodegas";
 
             return conn.Query<string>(sqlBodegas)
-                .ToList()
                 .Sum(bodega => conn.QueryFirstOrDefault<decimal>(
                     "spINVProcesoProd",
                     new { CodProd = codProducto, Bodega = bodega, Fecha = fechaCorte, Usuario = usuario, Muestra = 1 },
