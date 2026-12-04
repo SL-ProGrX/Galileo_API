@@ -58,11 +58,13 @@ namespace Galileo.DataBaseTier
                             INSERT INTO pv_requisiciones
                                 (cod_requisicion, cod_entsal, genera_fecha,
                                  documento, notas, genera_user, estado,
-                                 plantilla)
+                                 plantilla, cod_unidad, recibe_user,
+                                 responsable_activo)
                             VALUES
                                 (@CodRequisicion, @CodEntsal, GETDATE(),
                                  @Documento, @Notas, @GeneraUser, 'S',
-                                 @Plantilla)
+                                 @Plantilla, @CodUnidad, @RecibeUser,
+                                 @ResponsableActivo)
                             """,
                             new
                             {
@@ -71,7 +73,10 @@ namespace Galileo.DataBaseTier
                                 Documento = request.documento ?? string.Empty,
                                 Notas = request.notas ?? string.Empty,
                                 GeneraUser = request.genera_user.Trim(),
-                                Plantilla = request.plantilla
+                                Plantilla = request.plantilla,
+                                CodUnidad = InvTranRequisiciones_Texto_Opcional(request.cod_unidad),
+                                RecibeUser = InvTranRequisiciones_Texto_Opcional(request.recibe_user),
+                                ResponsableActivo = InvTranRequisiciones_Texto_Opcional(request.responsable_activo)
                             },
                             transaction);
 
@@ -136,7 +141,10 @@ namespace Galileo.DataBaseTier
                     documento = @Documento,
                     notas = @Notas,
                     genera_user = @GeneraUser,
-                    plantilla = @Plantilla
+                    plantilla = @Plantilla,
+                    cod_unidad = @CodUnidad,
+                    recibe_user = @RecibeUser,
+                    responsable_activo = @ResponsableActivo
                 WHERE cod_requisicion = @CodRequisicion
                   AND estado = 'S'
                 """,
@@ -147,7 +155,10 @@ namespace Galileo.DataBaseTier
                     Documento = request.documento ?? string.Empty,
                     Notas = request.notas ?? string.Empty,
                     GeneraUser = request.genera_user.Trim(),
-                    Plantilla = request.plantilla
+                    Plantilla = request.plantilla,
+                    CodUnidad = InvTranRequisiciones_Texto_Opcional(request.cod_unidad),
+                    RecibeUser = InvTranRequisiciones_Texto_Opcional(request.recibe_user),
+                    ResponsableActivo = InvTranRequisiciones_Texto_Opcional(request.responsable_activo)
                 });
 
             if (result.Code != 0)

@@ -18,6 +18,15 @@ namespace Galileo.Models.AF
         public string itmx { get; set; } = string.Empty;
     }
 
+    /// <summary>Datos conocidos del destinatario de un pago, según su identificación.</summary>
+    public class AfiBeneDestinatario
+    {
+        public string nombre { get; set; } = string.Empty;
+        public string email { get; set; } = string.Empty;
+        /// <summary>S = persona registrada, P = proveedor, A = pago anterior, N = padrón.</summary>
+        public string origen { get; set; } = string.Empty;
+    }
+
     public class BeneficiosLista
     {
         public string item { get; set; } = string.Empty;

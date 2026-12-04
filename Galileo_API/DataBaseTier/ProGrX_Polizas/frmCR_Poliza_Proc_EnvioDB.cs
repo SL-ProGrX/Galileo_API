@@ -6,7 +6,7 @@ using Galileo_API.Models.ProGrX_Polizas;
 
 namespace Galileo_API.DataBaseTier.ProGrX_Polizas
 {
-    public class FrmCrPolizaProcEnvioDb
+    public partial class FrmCrPolizaProcEnvioDb
     {
         // Los SP de cierre de pólizas superan los 30 s que Dapper aplica por defecto.
         private const int CommandTimeoutSeconds = 360;
@@ -65,7 +65,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                         return DbHelper.CreateErrorResponse<CrdPolizaGridMetaResponseDto>("No se pudo determinar el tipo de póliza.");
 
                     // 2) Armar columnas (VB6: Select Case rs!Tipo ... Add headers)
-                    var columns = BuildColumnsByTipo(tipo);
+                    var columns = BuildColumnsByTipo(tipo, EsAnalisisCredito(req.analisis));
 
                     var resp = new CrdPolizaGridMetaResponseDto
                     {
@@ -143,7 +143,10 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
 
             AgregarPolOperacion(rows);
 
-            var columns = BuildColumnsByTipo(tipo);
+            if (EsPrendaria(tipo))
+                AgregarPolizaExterna(conn, rows);
+
+            var columns = BuildColumnsByTipo(tipo, EsAnalisisCredito(req.analisis));
 
             return DbHelper.CreateOkResponse(new CrdPolizaConsultaResponseDto
             {
@@ -170,7 +173,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
 
         private static string BuildSqlByTipo(string tipo, string analisis)
         {
-            bool esCredito = analisis?.StartsWith("C", StringComparison.OrdinalIgnoreCase) == true;
+            bool esCredito = EsAnalisisCredito(analisis);
 
             return tipo switch
             {
@@ -198,7 +201,10 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             };
         }
 
-        private static List<GridColumnDto> BuildColumnsByTipo(string tipo)
+        private static bool EsAnalisisCredito(string? analisis)
+            => analisis?.StartsWith("C", StringComparison.OrdinalIgnoreCase) == true;
+
+        private static List<GridColumnDto> BuildColumnsByTipo(string tipo, bool esCredito)
         {
             static GridColumnDto Col(string field, string title, int width, string align = GridConstants.Align.Left, string? format = null)
                 => new() { field = field, title = title, width = width, align = align, format = format };
@@ -252,24 +258,30 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             Col(GridConstants.Fields.Telefono, GridConstants.Titles.Telefono, 2000, GridConstants.Align.Center),
                 };
 
-            static IEnumerable<GridColumnDto> CreditoCRD()
+            static GridColumnDto CrdCodigo(string title = GridConstants.Titles.CrdCodigo)
+                => Col("CREDITO_CODIGO", title, 1500, GridConstants.Align.Center);
+
+            static GridColumnDto CrdMonto()
+                => Col(GridConstants.Fields.CreditoMonto, GridConstants.Titles.CrdMonto, 1500, GridConstants.Align.Right, GridConstants.Formats.Numeric2);
+
+            static GridColumnDto CrdSaldo()
+                => Col(GridConstants.Fields.CreditoSaldo, GridConstants.Titles.CrdSaldo, 1500, GridConstants.Align.Right, GridConstants.Formats.Numeric2);
+
+            static IEnumerable<GridColumnDto> CrdEstadoYOps()
                 => new[]
                 {
-            Col("CREDITO_OPERACION", GridConstants.Titles.CrdOperacion, 2000, GridConstants.Align.Center),
-            Col("CREDITO_CODIGO",    GridConstants.Titles.CrdCodigo,    1500, GridConstants.Align.Center),
-            Col(GridConstants.Fields.CreditoMonto, GridConstants.Titles.CrdMonto, 1500, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
-            Col(GridConstants.Fields.CreditoSaldo, GridConstants.Titles.CrdSaldo, 1500, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
             Col("CREDITO_ESTADO",    GridConstants.Titles.CrdEstado,    2000, GridConstants.Align.Center),
             Col("VINCULADAS",        GridConstants.Titles.CrdOps,       2000, GridConstants.Align.Center),
                 };
 
-            static IEnumerable<GridColumnDto> PolizaBase(int widthOperacion = 1100)
-                => new[]
-                {
-            Col("ID_SOLICITUD", "Pol.Operación", widthOperacion, GridConstants.Align.Center),
-            Col("COD_POLIZA", "Pol.Código", widthOperacion, GridConstants.Align.Center),
-            Col("CODIGO", "Pol.Retención", widthOperacion, GridConstants.Align.Center),
-                };
+            // Equipo médico no muestra Pol.Retención; vehículo sí.
+            static IEnumerable<GridColumnDto> PolizaBase(bool esCredito, bool incluyeCodigoRetencion)
+            {
+                yield return Col("COD_POLIZA", "Pol.Código", 1100, GridConstants.Align.Center);
+                yield return ColumnaRetencionPoliza("ID_SOLICITUD", esCredito);
+                if (incluyeCodigoRetencion)
+                    yield return Col("CODIGO", GridConstants.Titles.PolRetencion, 1100, GridConstants.Align.Center);
+            }
 
             // Vehículo: PREN vs PVEH (parámetro mata el copy/paste)
             static IEnumerable<GridColumnDto> Vehiculo(bool incluyeMotorYChasis)
@@ -277,8 +289,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 var baseVeh = new List<GridColumnDto>
         {
             Col("USO", incluyeMotorYChasis ? "Uso del Vehículo" : "Uso", 2000),
-            Col("PLACA", "Placa", 2000),
-            Col("ID_PROVISIONAL", "Id Provisional", 2000),
+            Col("PLACA", "PLACA REGISTRAL", 2000),
+            Col("ID_PROVISIONAL", "PLACA PROVISIONAL", 2000),
             Col("MARCA_DESC", "Marca", 2000),
             Col("MODELO_DESC", "Modelo", 2000),
             Col("PRESENTACION_DESC", "Presentación", 2000),
@@ -315,7 +327,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 };
 
             // HVID / PVID (fields distintos)
-            static IEnumerable<GridColumnDto> HvidBase()
+            static IEnumerable<GridColumnDto> HvidBase(bool esCredito)
                 => new[]
                 {
             Col("Cedula", "Cédula", 2000),
@@ -346,17 +358,19 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
 
             Col("Nombre_Completo", GridConstants.Titles.NombreCompleto, 4000),
 
-            Col(CampoPolOperacion, "Pol Operación", 2000, GridConstants.Align.Center),
+            CrdCodigo(GridConstants.Titles.CodLineaCredito),
+            ColumnaRetencionPoliza(CampoPolOperacion, esCredito),
+            CrdMonto(),
+            CrdSaldo(),
+                }
+                .Concat(CrdEstadoYOps())
+                .Concat(new[]
+                {
             Col("cod_poliza", "Pol.Código", 1500, GridConstants.Align.Center),
-            Col("Codigo", "Pol.Retención", 1500, GridConstants.Align.Center),
-
-            Col("Credito_Operacion", GridConstants.Titles.CrdOperacion, 2000, GridConstants.Align.Center),
-            Col("Credito_Codigo",    GridConstants.Titles.CrdCodigo,    1500, GridConstants.Align.Center),
-            Col("Credito_Monto",     GridConstants.Titles.CrdMonto,     1500, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
-            Col("Credito_Saldo",     GridConstants.Titles.CrdSaldo,     1500, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
-            Col("Credito_Estado",    GridConstants.Titles.CrdEstado,    2000, GridConstants.Align.Center),
-            Col("Vinculadas",        GridConstants.Titles.CrdOps,       2000, GridConstants.Align.Center),
-                };
+            Col("Codigo", GridConstants.Titles.PolRetencion, 1500, GridConstants.Align.Center),
+                })
+                .Concat(ColumnasRetencionSinOrigen())
+                .Concat(ColumnasPolizaExterna());
 
             // ============================================================
             // FACTORIES por tipo (cada uno sólo compone bloques)
@@ -409,13 +423,11 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 Col("PROVINCIA_DESC", "Provincia", 2000),
                 Col("CANTON_DESC", "Cantón", 2000),
                 Col("DISTRITO_DESC", "Distrito", 2000),
-                Col("DIRECCION", "Dirección Completa", 3000),
+                Col("DIRECCION", "Dirección Completa DE LA GARANTIA", 3000),
 
                 Col(GridConstants.Fields.CreditoMonto, "Monto del Crédito", 1800, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
                 Col("ValorConstruccion", "Monto de Construcción", 1800, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
                 Col(GridConstants.Fields.CreditoSaldo, "Saldo del Crédito", 1800, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
-
-                Col("ID_SOLICITUD", "No. Operación", 2000),
 
                 Col("NumeroFinca", "No. Finca", 2000),
                 Col("AreaFinca", "Area Finca", 2000),
@@ -423,50 +435,48 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
 
                 Col(GridConstants.Fields.Movimiento, "Tipo", 2000),
 
+                CrdCodigo(),
+                Col("CREDITO_OPERACION", "No. Operación", 2000),
+                    })
+                    .Concat(CrdEstadoYOps())
+                    .Concat(new[]
+                    {
                 Col("COD_POLIZA", "Cod.Póliza", 1100, GridConstants.Align.Center),
                 Col("CODIGO", "Cod.Retención", 1100, GridConstants.Align.Center),
+                Col("ID_SOLICITUD", GridConstants.Titles.CrdOperacion, 2000, GridConstants.Align.Center),
+                Col("CUOTA", GridConstants.Titles.CuotaRetencion, 1800, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
+                Col("ESTADO", GridConstants.Titles.EstadoRetencion, 1800, GridConstants.Align.Center),
                     })
-                    .Concat(CreditoCRD());
+                    .Append(ColumnaDuenoRegistral())
+                    .Concat(ColumnasPolizaExterna());
 
             Map["PINCC"] = () => Map["PINC"]();
 
-            Map["HVID"] = () => HvidBase();
+            Map["HVID"] = () => HvidBase(esCredito);
             Map["PVID"] = () => Map["HVID"]();
 
-            // PREN y PVEH: misma composición, solo cambia Vehiculo(bool)
-            Map["PREN"] = () =>
-                new[]
-                {
-            Col(GridConstants.Fields.Cedula, GridConstants.Titles.Cedula, 2000),
-            Col(GridConstants.Fields.NombreCompleto, "Asegurado", 4000),
-                }
-                .Concat(Demografia(2500, incluyeEdad: false))
-                .Concat(new[]
-                {
-            Col("CREDITO_FECHA", GridConstants.Titles.FechaEmision, 2000, GridConstants.Align.Center, GridConstants.Formats.DateYMD),
-                })
-                .Concat(Contacto())
-                .Concat(Vehiculo(incluyeMotorYChasis: false))
-                .Concat(MontoYMovimiento())
-                .Concat(PolizaBase())
-                .Concat(CreditoCRD());
+            // PREN (equipo médico) y PVEH (vehículo) comparten composición.
+            static IEnumerable<GridColumnDto> Prendaria(bool esVehiculo, bool esCredito)
+                => PersonaCedula()
+                    .Append(Col(GridConstants.Fields.NombreCompleto, "Asegurado", 4000))
+                    .Concat(Demografia(2500, incluyeEdad: false))
+                    .Append(Col("CREDITO_FECHA", GridConstants.Titles.FechaEmision, 2000, GridConstants.Align.Center, GridConstants.Formats.DateYMD))
+                    .Append(ColumnaSinOrigen("FECHA_VENCIMIENTO", GridConstants.Titles.FechaVencimiento))
+                    .Concat(Contacto())
+                    .Concat(Vehiculo(esVehiculo))
+                    .Concat(MontoYMovimiento())
+                    .Append(CrdCodigo(GridConstants.Titles.CodLineaCredito))
+                    .Append(Col("CREDITO_OPERACION", "# OP CREDITO", 2000, GridConstants.Align.Center))
+                    .Concat(PolizaBase(esCredito, esVehiculo))
+                    .Concat(ColumnasRetencionSinOrigen())
+                    .Append(CrdMonto())
+                    .Append(CrdSaldo())
+                    .Concat(CrdEstadoYOps())
+                    .Append(ColumnaDuenoRegistral())
+                    .Concat(ColumnasPolizaExterna());
 
-            Map["PVEH"] = () =>
-                new[]
-                {
-            Col(GridConstants.Fields.Cedula, GridConstants.Titles.Cedula, 2000),
-            Col(GridConstants.Fields.NombreCompleto, "Asegurado", 4000),
-                }
-                .Concat(Demografia(2500, incluyeEdad: false))
-                .Concat(new[]
-                {
-            Col("CREDITO_FECHA", GridConstants.Titles.FechaEmision, 2000, GridConstants.Align.Center, GridConstants.Formats.DateYMD),
-                })
-                .Concat(Contacto())
-                .Concat(Vehiculo(incluyeMotorYChasis: true))
-                .Concat(MontoYMovimiento())
-                .Concat(PolizaBase())
-                .Concat(CreditoCRD());
+            Map["PREN"] = () => Prendaria(esVehiculo: false, esCredito);
+            Map["PVEH"] = () => Prendaria(esVehiculo: true, esCredito);
 
             if (!Map.TryGetValue(tipo, out var factory))
                 return new List<GridColumnDto> { Col("Info", "Tipo no soportado", 3000) };

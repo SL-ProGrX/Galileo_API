@@ -38,6 +38,14 @@ namespace Galileo.Models.INV
         public decimal solicitado { get; set; } = 0m;
     }
 
+    public class InvReqAutorizacionData
+    {
+        public string estado { get; set; } = string.Empty;
+        public string cod_unidad { get; set; } = string.Empty;
+        public string genera_user { get; set; } = string.Empty;
+        public bool mancomunado { get; set; } = false;
+    }
+
     public class InvRequsUsuarioRecibe
     {
         public string usuario { get; set; } = string.Empty;
