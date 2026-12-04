@@ -877,16 +877,25 @@ WHERE cod_orden = @CodOrden AND COD_PRODUCTO = @CodProducto;";
             const string qTotalOrd = "SELECT TOTAL FROM CPR_ORDENES WHERE COD_ORDEN = @CodOrden;";
             var totalOrd = conn.Query<decimal>(qTotalOrd, new { CodOrden = orden.cod_orden }).FirstOrDefault();
 
-            const string qTotalFac = "SELECT ISNULL(SUM(TOTAL), 0) FROM CPR_COMPRAS WHERE COD_ORDEN = @CodOrden;";
-            var totalFac = conn.Query<decimal>(qTotalFac, new { CodOrden = orden.cod_orden }).FirstOrDefault();
+            // Sin compras registradas para la orden: solo se compara el total de esta compra contra el total de la orden.
+            const string qCantFac = "SELECT COUNT(*) FROM CPR_COMPRAS WHERE COD_ORDEN = @CodOrden;";
+            var tieneFacturas = conn.Query<int>(qCantFac, new { CodOrden = orden.cod_orden }).FirstOrDefault() > 0;
 
-            var totalNueva = CalcularTotalLineas(orden.lineas);
+            const string qTotalFac = "SELECT ISNULL(SUM(TOTAL), 0) FROM CPR_COMPRAS WHERE COD_ORDEN = @CodOrden;";
+            var totalFac = tieneFacturas
+                ? conn.Query<decimal>(qTotalFac, new { CodOrden = orden.cod_orden }).FirstOrDefault()
+                : 0m;
+
+            var totalNueva = Math.Round(CalcularTotalLineas(orden.lineas), 2, MidpointRounding.AwayFromZero);
+            var totalAcumulado = totalNueva + totalFac;
 
             // Los totales se guardan con 2 decimales: se compara en céntimos
-            if (Math.Round(totalNueva + totalFac, 2, MidpointRounding.AwayFromZero) > totalOrd)
+            if (Math.Round(totalAcumulado, 2, MidpointRounding.AwayFromZero) > totalOrd)
             {
                 result.Code = -1;
-                result.Description = "El total de la factura no puede ser mayor al total de la orden";
+                result.Description = tieneFacturas
+                    ? $"El total facturado de la orden ({totalAcumulado:N2}: {totalFac:N2} ya registrado + {totalNueva:N2} de esta compra) supera el total de la orden ({totalOrd:N2})"
+                    : $"El total de la compra ({totalNueva:N2}) no puede ser mayor al total de la orden ({totalOrd:N2})";
             }
 
             return result;
