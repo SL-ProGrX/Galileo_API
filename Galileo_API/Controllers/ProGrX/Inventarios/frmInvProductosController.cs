@@ -50,7 +50,7 @@ namespace Galileo.Controllers
 
         [ValidateAntiForgeryToken]
         [HttpPost("Producto_Insertar")]
-        public ErrorDto Producto_Insertar(int CodEmpresa, ProductoDto request)
+        public ErrorDto<string> Producto_Insertar(int CodEmpresa, ProductoDto request)
         {
             return _bl.Producto_Insertar(CodEmpresa, request);
         }

@@ -54,9 +54,24 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             string usuario,
             out bool sinBancos)
         {
-            const string sqlDesembolsos = @"select IdX as id_desembolso, cod_Acredor as cod_acredor,
-                Ordinario as ordinario, Descripcion as descripcion, Cuota as cuota, Monto as monto
-                from CRD_PREA_DETALLE_DESEMBOLSOS where cod_PreAnalisis = @Expediente";
+            const string sqlDesembolsos = @"select
+                    IdX as id_desembolso,
+                    rtrim(isnull(cod_Acredor, '')) as cod_acredor,
+                    isnull(Ordinario, 0) as ordinario,
+                    rtrim(isnull(Descripcion, '')) as descripcion,
+                    isnull(Cuota, 0) as cuota,
+                    isnull(Monto, 0) as monto,
+                    rtrim(isnull(TIPO_GIRO, '')) as tipo_giro,
+                    isnull(TIPO_CED_DESTINO, 0) as tipo_cedula,
+                    rtrim(isnull(CEDULA_DESTINO, '')) as cedula_destino,
+                    rtrim(isnull(ID_BANCO_DESTINO, '')) as entidad,
+                    rtrim(isnull(CTA_IBAN_DESTINO, '')) as cuenta,
+                    rtrim(isnull(COD_DIVISA, '')) as cod_divisa,
+                    rtrim(isnull(CORREO_NOTIFICA, '')) as correo,
+                    rtrim(isnull(DETALLE, '')) as detalle,
+                    cast(isnull(COD_BANCO, 0) as varchar(20)) as cod_banco
+                from CRD_PREA_DETALLE_DESEMBOLSOS
+                where cod_PreAnalisis = @Expediente";
             var desembolsos = connection.Query<FrmPreaEstudiov2DesembolsoDto>(
                 sqlDesembolsos,
                 new { Expediente = cod_preanalisis.Trim() }
@@ -229,10 +244,13 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                         continue;
                     }
 
-                    var descripcion = GetString(dict, "ItmX").Trim();
+                    // En desembolsos se requiere mostrar la cuenta completa.
+                    // ItmX/Cuenta_Desc contienen la representación enmascarada
+                    // devuelta por spSys_Cuentas_Bancarias.
+                    var descripcion = GetString(dict, "cuenta_interna").Trim();
                     if (descripcion.Length == 0)
                     {
-                        descripcion = GetString(dict, "cuenta_desc").Trim();
+                        descripcion = item;
                     }
 
                     cuentas.Add(new FrmPreaEstudiov2DropdownDto
@@ -277,7 +295,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
 
                 const string sql = @"EXEC spCrdPreaGuardaDesembolsos @Expediente, @CodAcreedor,
                     @Ordinario, @Descripcion, @Cuota, @Monto, @TipoGiro, @CedulaDestino,
-                    @TipoCedula, @Cuenta, @CodDivisa, '', @Correo, @Detalle, '', @CodBanco";
+                    @TipoCedula, @Cuenta, @CodDivisa, @Entidad, @Correo, @Detalle, '', @CodBanco";
                 connection.Execute(sql, new
                 {
                     Expediente = request.cod_preanalisis.Trim(),
@@ -291,6 +309,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     TipoCedula = request.tipo_cedula,
                     Cuenta = (request.cuenta ?? string.Empty).Trim(),
                     CodDivisa = (request.cod_divisa ?? string.Empty).Trim(),
+                    Entidad = (request.entidad ?? string.Empty).Trim(),
                     Correo = (request.correo ?? string.Empty).Trim(),
                     Detalle = (request.detalle ?? string.Empty).Trim(),
                     CodBanco = (request.cod_banco ?? string.Empty).Trim()
