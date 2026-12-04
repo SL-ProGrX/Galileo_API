@@ -56,8 +56,10 @@ public sealed class CcCaTarjetasOperacionRequest : CcCaTarjetasReferenciaRequest
 
 public sealed class CcCaTarjetasVencimientoRequest
 {
-    public DateTime inicio { get; set; }
-    public DateTime corte { get; set; }
+    [Required]
+    public DateTime? inicio { get; set; }
+    [Required]
+    public DateTime? corte { get; set; }
     public bool activas { get; set; } = true;
 }
 

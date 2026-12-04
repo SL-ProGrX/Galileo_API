@@ -62,22 +62,36 @@ public sealed class FrmCcCaTarjetasVinculaDB
     /// <param name="request"></param>
     /// <returns></returns>
     public ErrorDto<List<CcCaTarjetasVencimientoData>> CC_CA_Tarjetas_Vincula_Vencimientos_Consultar(
-        int codEmpresa, CcCaTarjetasVencimientoRequest request)
+    int codEmpresa, CcCaTarjetasVencimientoRequest request)
     {
         try
         {
-            if (request.inicio == default || request.corte == default || request.inicio.Date > request.corte.Date)
-                return DbHelper.CreateErrorResponse<List<CcCaTarjetasVencimientoData>>("El rango de fechas no es válido.");
+            if (request.inicio is not DateTime inicio ||
+                request.corte is not DateTime corte ||
+                inicio.Date > corte.Date)
+            {
+                return DbHelper.CreateErrorResponse<List<CcCaTarjetasVencimientoData>>(
+                    "El rango de fechas no es válido.");
+            }
+
             using var connection = DbHelper.OpenConnection(_portal, codEmpresa);
             connection.Open();
+
             var filas = connection.Query<CcCaTarjetasVencimientoData>(
                 "exec dbo.spPrm_CA_Tarjetas_Vencimiento @Inicio, @Corte, @OpsActivas",
-                new { Inicio = request.inicio.Date, Corte = request.corte.Date, OpsActivas = request.activas ? 1 : 0 }).ToList();
+                new
+                {
+                    Inicio = inicio.Date,
+                    Corte = corte.Date,
+                    OpsActivas = request.activas ? 1 : 0
+                }).ToList();
+
             return DbHelper.CreateOkResponse(filas);
         }
         catch (Exception)
         {
-            return DbHelper.CreateErrorResponse<List<CcCaTarjetasVencimientoData>>("No fue posible consultar los vencimientos.");
+            return DbHelper.CreateErrorResponse<List<CcCaTarjetasVencimientoData>>(
+                "No fue posible consultar los vencimientos.");
         }
     }
 
