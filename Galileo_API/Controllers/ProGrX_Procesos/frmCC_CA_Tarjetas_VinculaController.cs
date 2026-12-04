@@ -53,9 +53,11 @@ namespace Galileo_API.Controllers.ProGrX_Procesos
         [HttpGet("CC_CA_Tarjetas_Vincula_Personas_Consultar")]
         public ErrorDto<List<CcCaTarjetasPersonaBusquedaData>> CC_CA_Tarjetas_Vincula_Personas_Consultar(
             [FromQuery] int codEmpresa,
-            [FromQuery] string filtro = "")
+            [FromQuery] string? filtro = null)
         {
-            return _bl.CC_CA_Tarjetas_Vincula_Personas_Consultar(codEmpresa, filtro);
+            return _bl.CC_CA_Tarjetas_Vincula_Personas_Consultar(
+                codEmpresa,
+                filtro?.Trim() ?? string.Empty);
         }
 
         [HttpPost("CC_CA_Tarjetas_Vincula_Operacion_Vincular")]
