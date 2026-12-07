@@ -73,7 +73,7 @@ namespace Galileo.BusinessLogic.ProGrX.Clientes
             return DbfrmAF_Reportes.AF_Configuracion_Grupos_Obtener(CodEmpresa);
         }
 
-        public ErrorDto<List<AfGrupoMiembroDto>> AF_Configuracion_Miembros_Obtener(int CodEmpresa, int CodGrupo)
+        public ErrorDto<List<AfGrupoMiembroDto>> AF_Configuracion_Miembros_Obtener(int CodEmpresa, string CodGrupo)
         {
             return DbfrmAF_Reportes.AF_Configuracion_Miembros_Obtener(CodEmpresa, CodGrupo);
         }

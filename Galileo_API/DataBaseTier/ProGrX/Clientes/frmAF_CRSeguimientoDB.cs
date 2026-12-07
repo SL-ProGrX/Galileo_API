@@ -86,16 +86,16 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
                     ORDER BY Provincia;";
 
         private const string SqlUnidadesProgramaticas = @"
-                    SELECT ISNULL(RTRIM(CONVERT(VARCHAR(30), codigo)), '') AS item,
-                           RTRIM(descripcion) AS descripcion
-                    FROM dbo.UPROGRAMATICA
-                    ORDER BY descripcion;";
+                    SELECT ISNULL(RTRIM(CONVERT(VARCHAR(30), U.codigo)), '') AS item,
+                           CONCAT(RTRIM(CONVERT(VARCHAR(30), U.codigo)), ' - ', RTRIM(U.descripcion)) AS descripcion
+                    FROM dbo.UPROGRAMATICA U
+                    ORDER BY U.descripcion;";
 
         private const string SqlUnidadesTrabajo = @"
-                    SELECT ISNULL(RTRIM(CONVERT(VARCHAR(30), UT_CODIGO)), '') AS item,
-                           RTRIM(UT_DESCRIPCION) AS descripcion
-                    FROM dbo.UTRABAJO
-                    ORDER BY UT_DESCRIPCION;";
+                    SELECT ISNULL(RTRIM(CONVERT(VARCHAR(30), T.UT_CODIGO)), '') AS item,
+                           CONCAT(RTRIM(CONVERT(VARCHAR(30), T.UT_CODIGO)), ' - ', RTRIM(T.UT_DESCRIPCION)) AS descripcion
+                    FROM dbo.UTRABAJO T
+                    ORDER BY T.UT_DESCRIPCION;";
 
         private const string SqlZonas = @"
                     SELECT COD_ZONA AS item,
