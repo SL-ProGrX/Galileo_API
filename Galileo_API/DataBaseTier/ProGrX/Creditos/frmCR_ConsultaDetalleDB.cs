@@ -600,11 +600,12 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
             string tipoActa,
             string tipoDetalle)
         {
-            var expediente = tipoActa.Equals(ActaEstudioCredito, StringComparison.OrdinalIgnoreCase)
+            var esEstudio = tipoActa.Equals(ActaEstudioCredito, StringComparison.OrdinalIgnoreCase);
+            var expediente = esEstudio
                 ? ObtenerExpedienteEstudio(conn, operacion)
                 : operacion.ToString();
 
-            var lista = tipoActa.Equals(ActaEstudioCredito, StringComparison.OrdinalIgnoreCase)
+            var lista = esEstudio
                 ? conn.Query<CrConsultaDetalleResolucionDto>(
                     "spCrd_Estudio_Resolucion_Detalle",
                     new { Expediente = expediente, Tipo = tipoDetalle },
@@ -615,15 +616,50 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                     commandType: CommandType.StoredProcedure).ToList();
 
             var first = lista.FirstOrDefault();
+            var acta = S(first?.acta);
+            var datosActa = first;
+
+            if (first != null && acta.Length > 0 &&
+                (first.id_comite is null || string.IsNullOrWhiteSpace(first.sesion_id) ||
+                 string.IsNullOrWhiteSpace(first.comite_desc)))
+            {
+                datosActa = ObtenerDatosActa(conn, expediente, esEstudio ? "E" : "T", first) ?? first;
+            }
 
             return new CrConsultaDetalleAprobacionDto
             {
                 tipo_acta = tipoActa,
                 tipo_detalle = tipoDetalle,
-                acta = first?.acta ?? string.Empty,
+                acta = acta,
+                sesion_id = S(datosActa?.sesion_id),
+                id_comite = datosActa?.id_comite,
+                comite_desc = S(datosActa?.comite_desc),
                 acta_fecha = first?.acta_fecha,
                 lista = lista
             };
+        }
+
+        private static CrConsultaDetalleResolucionDto? ObtenerDatosActa(
+            SqlConnection conn, string codigo, string tipo, CrConsultaDetalleResolucionDto detalle)
+        {
+            const string sql = @"
+                select distinct a.ID_COMITE, a.SESION_ID, c.DESCRIPCION as COMITE_DESC
+                from CRD_COMITES_ACTAS a
+                inner join COMITES c on c.ID_COMITE = a.ID_COMITE
+                where a.ACTA = @acta
+                  and (
+                      a.ID_COMITE = @idComite
+                      or (@idComite is null and exists (
+                          select 1
+                          from CRD_COMITES_RESOLUCIONES r
+                          where r.ID_COMITE = a.ID_COMITE and r.ACTA = a.ACTA
+                            and r.CODIGO = @codigo and r.TIPO = @tipo
+                      ))
+                  );";
+
+            var actas = conn.Query<CrConsultaDetalleResolucionDto>(
+                sql, new { acta = detalle.acta.Trim(), idComite = detalle.id_comite, codigo, tipo }).AsList();
+            return actas.Count == 1 ? actas[0] : null;
         }
 
         private static string ObtenerExpedienteEstudio(SqlConnection conn, int operacion)
