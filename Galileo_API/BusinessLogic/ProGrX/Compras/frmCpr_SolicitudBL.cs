@@ -91,12 +91,14 @@ namespace Galileo.BusinessLogic
 
         public ErrorDto AutorizaSolicitud(int CodEmpresa, int CPR_ID, string usuario)
         {
-            return _db.AutorizaSolicitud(CodEmpresa, CPR_ID, usuario);
+            var permiso = _db.ValidarRolResolucion(CodEmpresa, CPR_ID, usuario);
+            return permiso.Code != 0 ? permiso : _db.AutorizaSolicitud(CodEmpresa, CPR_ID, usuario);
         }
 
         public ErrorDto DeniegaSolicitud(int CodEmpresa, int CPR_ID, string usuario, string detalle_seguimiento)
         {
-            return _db.DeniegaSolicitud(CodEmpresa, CPR_ID, usuario, detalle_seguimiento);
+            var permiso = _db.ValidarRolResolucion(CodEmpresa, CPR_ID, usuario);
+            return permiso.Code != 0 ? permiso : _db.DeniegaSolicitud(CodEmpresa, CPR_ID, usuario, detalle_seguimiento);
         }
 
         public ErrorDto ValidaUsuarioSolicitud(int CodEmpresa, string usuario, string permiso, string? cod_unidad)
@@ -104,9 +106,9 @@ namespace Galileo.BusinessLogic
             return _db.ValidaUsuarioSolicitud(CodEmpresa, usuario, permiso,cod_unidad);
         }
 
-        public ErrorDto<ArticuloDataLista> Articulos_Obtener(int CodCliente, int? pagina, int? paginacion, string? filtro, string? cod_unidad)
+        public ErrorDto<ArticuloDataLista> Articulos_Obtener(int CodCliente, int? pagina, int? paginacion, string? filtro, string? cod_unidad, bool? stock)
         {
-            return _db.Articulos_Obtener(CodCliente, pagina, paginacion, filtro, cod_unidad);
+            return _db.Articulos_Obtener(CodCliente, pagina, paginacion, filtro, cod_unidad, stock);
         }
 
         public ErrorDto<ArticuloDataLista> CprSolicitud_ArticulosGenerales_Obtener(int CodCliente, int? pagina, int? paginacion, string? filtro)

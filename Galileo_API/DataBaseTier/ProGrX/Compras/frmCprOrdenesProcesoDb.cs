@@ -156,20 +156,10 @@ namespace Galileo.DataBaseTier
 
         private  static ErrorDto ValidarAutorizacion(SqlConnection conn, SqlTransaction tx, string codOrden, string usuario)
         {
-            var codUnidad = "";
-            
-            //Si son directas no pido UEN
-            codUnidad = ObtenerCodUnidad(conn, tx, codOrden);
-            if (string.IsNullOrWhiteSpace(codUnidad))
-            {
-                codUnidad = "GEN";
-                /*return DbHelper.ErrorResponse("No se pudo determinar la UEN (COD_UNIDAD) de la orden.", -1);**/
-            }
-                
-            
+            var codUnidad = CprOrdenPermisos.ObtenerCodUnidad(conn, tx, codOrden);
 
-            var montoColones = ObtenerMontoOrden(conn, tx, codOrden);
-            var tipoCambio = ObtenerTipoCambio(conn, tx);
+            var montoColones = CprOrdenPermisos.ObtenerMontoOrden(conn, tx, codOrden);
+            var tipoCambio = CprOrdenPermisos.ObtenerTipoCambio(conn, tx);
             if (tipoCambio <= 0)
                 return DbHelper.ErrorResponse("Tipo de cambio inválido.", -1);
 
@@ -177,62 +167,18 @@ namespace Galileo.DataBaseTier
             if (montoDolares == 0)
                 return DbHelper.ErrorResponse("El monto de la orden de compra no puede ser 0.", -1);
 
-            if (!UsuarioEnRango(conn, tx, usuario, codUnidad, montoDolares) && codUnidad != "GEN")
-                return DbHelper.ErrorResponse("El Usuario actual no está dentro del rango para esta Gestión.", -1);
+            var faltante = CprOrdenPermisos.FaltantePorUen(conn, tx, usuario, codUnidad, montoDolares);
+            if (faltante != null)
+                return DbHelper.ErrorResponse(
+                    $"No tiene permiso para resolver esta orden: {faltante}. Solicítelo en {CprOrdenPermisos.RutaNivelesAutorizacion}.",
+                    CprOrdenPermisos.CodigoSinPermiso);
 
             if (!UsuarioPuedeAutorizarPendientes(conn, tx, usuario))
-                return DbHelper.ErrorResponse("El Usuario actual no está Autorizado para esta Gestión", -1);
+                return DbHelper.ErrorResponse(
+                    $"No tiene permiso para resolver esta orden: no hay órdenes pendientes de usuarios a su cargo. Solicítelo en {CprOrdenPermisos.RutaNivelesAutorizacion}, pestaña Usuarios a Cargo.",
+                    CprOrdenPermisos.CodigoSinPermiso);
 
             return DbHelper.CreateOkResponse();
-        }
-
-        private static string? ObtenerCodUnidad(SqlConnection conn, SqlTransaction tx, string codOrden)
-        {
-            return conn.QueryFirstOrDefault<string>(
-                @"SELECT TOP 1 COD_UNIDAD
-                  FROM CPR_SOLICITUD
-                  WHERE ADJUDICA_ORDEN = @CodOrden",
-                new { CodOrden = codOrden },
-                transaction: tx
-            );
-        }
-        
-
-        private static decimal ObtenerMontoOrden(SqlConnection conn, SqlTransaction tx, string codOrden)
-        {
-            return conn.QueryFirstOrDefault<decimal>(
-                @"SELECT TOTAL
-                  FROM CPR_ORDENES
-                  WHERE COD_ORDEN = @CodOrden",
-                new { CodOrden = codOrden },
-                transaction: tx
-            );
-        }
-
-        private static decimal ObtenerTipoCambio(SqlConnection conn, SqlTransaction tx)
-        {
-            var tcStr = conn.QueryFirstOrDefault<string>(
-                @"SELECT VALOR
-                  FROM SIF_PARAMETROS
-                  WHERE COD_PARAMETRO = 'TC'",
-                transaction: tx
-            );
-
-            return decimal.TryParse(tcStr, out var tc) ? tc : 0m;
-        }
-
-        private static bool UsuarioEnRango(SqlConnection conn, SqlTransaction tx, string usuario, string uen, decimal montoDolares)
-        {
-            var rangos = conn.Query<(decimal MONTO_MINIMO, decimal MONTO_MAXIMO)>(
-                @"SELECT r.MONTO_MINIMO, r.MONTO_MAXIMO
-                  FROM cpr_orden_rangos r
-                  JOIN CPR_RANGO_USUARIO u ON r.cod_rango = u.cod_rango
-                  WHERE u.USUARIO = @Usuario AND u.ACTIVO = 1 AND u.UEN = @UEN",
-                new { Usuario = usuario, UEN = uen },
-                transaction: tx
-            ).ToList();
-
-            return rangos.Any(r => montoDolares >= r.MONTO_MINIMO && montoDolares <= r.MONTO_MAXIMO);
         }
 
         private static bool UsuarioPuedeAutorizarPendientes(SqlConnection conn, SqlTransaction tx, string usuario)

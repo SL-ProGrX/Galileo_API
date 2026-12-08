@@ -95,7 +95,12 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
                 if (aceptado <= 0)
                 {
                     response.Code = -2;
-                    response.Description = "No se encuentra autorizado para utilizar esta caja.";
+                    var sinClave = connection.ExecuteScalar<int>(
+                        Galileo.DataBaseTier.ProGrX.Cajas.FrmCajasAperturaDb.QueryClaveSinDefinir,
+                        new { Usuario = usuario, CodCaja = codCaja });
+                    response.Description = sinClave > 0
+                        ? Galileo.DataBaseTier.ProGrX.Cajas.FrmCajasAperturaDb.MensajeClaveSinDefinir
+                        : "No se encuentra autorizado para utilizar esta caja.";
                     return response;
                 }
 

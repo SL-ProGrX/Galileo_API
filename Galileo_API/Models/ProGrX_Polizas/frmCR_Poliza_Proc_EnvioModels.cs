@@ -76,9 +76,15 @@
 
             public const string MontoAsegurado = "Monto Asegurado";
             public const string FechaEmision = "Fecha Emisión";
+            public const string NumRetencionPoliza = "# RETENCION POLIZA";
+            public const string PolRetencion = "Pol.Retención";
+            public const string CodLineaCredito = "COD LINEA CREDITO";
+            public const string CuotaRetencion = "CUOTA RETENCION";
+            public const string EstadoRetencion = "ESTADO RETENCION";
+            public const string FechaVencimiento = "FECHA DE VENCIMIENTO";
 
             // Crédito (CRD)
-            public const string CrdOperacion = "CRD.Operación";
+            public const string CrdOperacion = "Pol.Operación";
             public const string CrdCodigo = "CRD.Código";
             public const string CrdMonto = "CRD.Monto";
             public const string CrdSaldo = "CRD.Saldo";

@@ -149,6 +149,13 @@ namespace Galileo.Controllers
         }
 
         [Authorize]
+        [HttpGet("AF_RegistroDefault_Obtener")]
+        public ErrorDto<List<AfRegistroDefaultResultadoDto>> AF_RegistroDefault_Obtener(int CodEmpresa)
+        {
+            return _bl.AF_RegistroDefault_Obtener(CodEmpresa);
+        }
+
+        [Authorize]
         [ValidateAntiForgeryToken]
         [HttpPost("AF_RegistroDefault")]
         public ErrorDto AF_RegistroDefault(int CodEmpresa, AfRegistroDefaultDto req)
@@ -226,6 +233,13 @@ namespace Galileo.Controllers
         }
 
         [Authorize]
+        [HttpGet("AF_Persona_Elimina_Validar")]
+        public ErrorDto<AfPersonaMovAuxDto> AF_Persona_Elimina_Validar(int CodEmpresa, string cedula)
+        {
+            return _bl.AF_Persona_Elimina_Validar(CodEmpresa, cedula);
+        }
+
+        [Authorize]
         [HttpGet("AF_Scroll_General")]
         public ErrorDto<string> AF_Scroll_General(int CodEmpresa, int scrollCode, string id_promotor, int tipoScroll, string? cod_Institucion, string? cod_departamento)
         {
@@ -235,9 +249,9 @@ namespace Galileo.Controllers
         [Authorize]
         [ValidateAntiForgeryToken]
         [HttpPost("AF_Persona_Validar")]
-        public ErrorDto AF_Persona_Validar(int CodEmpresa, string req)
+        public ErrorDto AF_Persona_Validar(int CodEmpresa, [FromBody] AfPersonaValidarDto req)
         {
-            return _bl.AF_Persona_Validar(CodEmpresa, req);
+            return _bl.AF_Persona_Validar(CodEmpresa, req.request);
         }
 
         [Authorize]

@@ -29,10 +29,36 @@ namespace Galileo.DataBaseTier
                     FROM dbo.Telefonos T
                     WHERE Cedula = @Cedula;";
 
+        private const string SqlValidarTelefono = @"
+                    IF @IndPrincipal = 1
+                       AND NOT EXISTS
+                       (
+                           SELECT 1
+                           FROM dbo.AFI_TIPOS_TELEFONOS
+                           WHERE idTipoTelefono = @TipoId
+                             AND LOWER(LTRIM(RTRIM(nombreTipoTelefono))) = 'celular'
+                       )
+                    BEGIN
+                        THROW 50001, 'El teléfono principal debe ser de tipo Celular.', 1;
+                    END;
+
+                    IF LEFT(LTRIM(@Numero), 1) = '2'
+                       AND EXISTS
+                       (
+                           SELECT 1
+                           FROM dbo.AFI_TIPOS_TELEFONOS
+                           WHERE idTipoTelefono = @TipoId
+                             AND LOWER(LTRIM(RTRIM(nombreTipoTelefono))) = 'celular'
+                       )
+                    BEGIN
+                        THROW 50001, 'Los teléfonos de tipo Celular no pueden iniciar con el número 2.', 1;
+                    END;
+                    ";
+
         /// <summary>
         /// Inserta un teléfono. Si se marca como principal, quita la marca a los demás de la misma cédula.
         /// </summary>
-        private const string SqlTelefonoInsert = @"
+        private const string SqlTelefonoInsert = SqlValidarTelefono + @"
                     UPDATE dbo.Telefonos
                     SET IND_PRINCIPAL = 0
                     WHERE cedula = @Cedula
@@ -64,7 +90,7 @@ namespace Galileo.DataBaseTier
         /// <summary>
         /// Actualiza un teléfono. Si se marca como principal, quita la marca a los demás de la misma cédula.
         /// </summary>
-        private const string SqlTelefonoUpdate = @"
+        private const string SqlTelefonoUpdate = SqlValidarTelefono + @"
                     UPDATE dbo.Telefonos
                     SET IND_PRINCIPAL = 0
                     WHERE cedula = (SELECT cedula FROM dbo.Telefonos WHERE telefono = @TelefonoId)

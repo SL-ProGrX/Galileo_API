@@ -96,6 +96,9 @@
         public decimal? tasa_ajuste { get; set; } = 0;
         public bool? permite_mov_cajas { get; set; } = false;
         public bool? forma_pago_pos { get; set; } = false;
+        public bool? forma_pago_servicios { get; set; } = false;
+        public bool? vence_plazo { get; set; } = false;
+        public string? codigo_deduc { get; set; }
         public bool? permite_retiros_cajas { get; set; } = false;
         public bool? permite_giro_terceros { get; set; } = false;
         public bool? mov_entre_fondos { get; set; } = false;
@@ -151,7 +154,14 @@
         public string? ctaimpuesto { get; set; }
         public string? ctaimpuestodesc { get; set; }
         public string? vence_plan { get; set; }
+        public string? vence_plan_desc { get; set; }
 
+    }
+
+    public class FndPlanRecaudoDto
+    {
+        public string codigo { get; set; } = string.Empty;
+        public string descripcion { get; set; } = string.Empty;
     }
 
     public class FndPlanListaDto

@@ -136,9 +136,9 @@ namespace Galileo.Controllers
         }
 
         [HttpGet("Articulos_Obtener")]
-        public ErrorDto<ArticuloDataLista> Articulos_Obtener(int CodEmpresa, int? pagina, int? paginacion, string? filtro , string? cod_unidad)
+        public ErrorDto<ArticuloDataLista> Articulos_Obtener(int CodEmpresa, int? pagina, int? paginacion, string? filtro , string? cod_unidad, bool? stock)
         {
-            return _bl.Articulos_Obtener(CodEmpresa, pagina, paginacion, filtro, cod_unidad);
+            return _bl.Articulos_Obtener(CodEmpresa, pagina, paginacion, filtro, cod_unidad, stock);
         }
 
         [HttpGet("CprSolicitud_ArticulosGenerales_Obtener")]

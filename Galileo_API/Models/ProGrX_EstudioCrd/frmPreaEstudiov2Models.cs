@@ -504,8 +504,7 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public List<FrmPreaEstudiov2DropdownDto> cph { get; set; } = [];
         /// <summary>Monto máximo de la línea (MAX(hasta) de Rangos). 0 si la línea no tiene rangos.</summary>
         public decimal monto_maximo { get; set; }
-        /// <summary>Plazo máximo de la línea (MAX(hasta) de Rangos_plazo). Informativo; el tope de plazo
-        /// en Angular es el plazo máximo por edad.</summary>
+        /// <summary>Plazo máximo de la línea (MAX(hasta) de Rangos_plazo).</summary>
         public decimal plazo_maximo { get; set; }
         /// <summary>Tasa configurada en el catálogo para el monto del expediente (solo en la carga). 0 = sin tope.</summary>
         public decimal tasa_linea { get; set; }
@@ -676,10 +675,12 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
 
         /// <summary>'E' expediente principal, 'S' sub-expediente (fiador). VB6:
         /// fxValidaDatos, línea ~11648 (fxSelectItemSubExpediente).</summary>
-        public string tipo_preanalisis { get; set; } = "E";
+        [System.Text.Json.Serialization.JsonRequired]
+        public string tipo_preanalisis { get; set; } = string.Empty;
 
         /// <summary>Código del expediente padre cuando tipo_preanalisis = 'S'.
         /// VB6: clsMensajes.cod_preanalisis_ref.</summary>
+        [System.Text.Json.Serialization.JsonRequired]
         public string cod_preanalisis_ref { get; set; } = string.Empty;
 
         [System.Text.Json.Serialization.JsonRequired]
@@ -1187,6 +1188,15 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public string descripcion { get; set; } = string.Empty;
         public decimal cuota { get; set; }
         public decimal monto { get; set; }
+        public string tipo_giro { get; set; } = string.Empty;
+        public int tipo_cedula { get; set; }
+        public string cedula_destino { get; set; } = string.Empty;
+        public string entidad { get; set; } = string.Empty;
+        public string cuenta { get; set; } = string.Empty;
+        public string cod_divisa { get; set; } = string.Empty;
+        public string correo { get; set; } = string.Empty;
+        public string detalle { get; set; } = string.Empty;
+        public string cod_banco { get; set; } = string.Empty;
     }
 
     /// <summary>
@@ -1219,6 +1229,8 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public string cuenta { get; set; } = string.Empty;
         /// <summary>cboDivisa.ItemData.</summary>
         public string cod_divisa { get; set; } = string.Empty;
+        /// <summary>txtEntidad.Text / IdBancoDestino.</summary>
+        public string entidad { get; set; } = string.Empty;
         public string correo { get; set; } = string.Empty;
         public string detalle { get; set; } = string.Empty;
         /// <summary>cboBanco.ItemData.</summary>
@@ -1383,10 +1395,17 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
 
     public class FrmPreaEstudiov2SolicitarResponse
     {
+        public short pass { get; set; }
         public string cod_preanalisis { get; set; } = string.Empty;
         public string estado { get; set; } = string.Empty;
         public string estado_desc { get; set; } = string.Empty;
         public string mensaje { get; set; } = string.Empty;
+    }
+
+    public class FrmPreaEstudiov2SolicitarSpResult
+    {
+        public short Pass { get; set; }
+        public string Mensaje { get; set; } = string.Empty;
     }
 
     #endregion

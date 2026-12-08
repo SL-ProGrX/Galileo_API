@@ -26,7 +26,7 @@ namespace Galileo.DataBaseTier
 
             modulosHijos = ObtenerModulosHijos(Usuario, Cliente);
             modulosPadre = modulosHijos
-                .Where(e => e.TIPO == "M")
+                .Where(e => e.TIPO == "M" && e.NODO_PADRE == 0)
                 .OrderBy(e => e.PRIORIDAD)
                 .ToList();
             modulosFavoritos = ObtenerModulosFavoritos(Usuario, Cliente);

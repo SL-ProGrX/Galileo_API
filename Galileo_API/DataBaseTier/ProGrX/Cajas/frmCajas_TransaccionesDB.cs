@@ -8,11 +8,13 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
     public class FrmCajasTransaccionesDb
     {
         private readonly PortalDB _portalDb;
+        private readonly MCajas _mCajas;
         private readonly string error = "Error";
 
         public FrmCajasTransaccionesDb(IConfiguration config)
         {
             _portalDb = new PortalDB(config);
+            _mCajas = new MCajas(config);
         }
 
         /// <summary>
@@ -124,6 +126,15 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
         /// <returns></returns>
         public ErrorDto<CajasTransacValidacionResult?> CajasTransacciones_Validacion(int codEmpresa, CajasTransacValidacionParams param)
         {
+            if (_mCajas.fxCajasAperturaEstado(codEmpresa, param.Caja ?? string.Empty, param.Apertura ?? 0) == "C")
+            {
+                return new ErrorDto<CajasTransacValidacionResult?>
+                {
+                    Code = -1,
+                    Description = $"- La apertura ..:{param.Apertura} de esta caja ha sido cerrada!"
+                };
+            }
+
             var query = "exec spCajas_Transac_Validacion @Caja, @Usuario, @Apertura, @SesionId, @TipoProc, @Producto, @Monto, @Ticket";
             var parameters = new
             {

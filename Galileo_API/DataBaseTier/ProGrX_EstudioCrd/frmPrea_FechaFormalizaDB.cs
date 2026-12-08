@@ -56,6 +56,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     new { Expediente = request.cod_preanalisis.Trim() },
                     commandType: CommandType.StoredProcedure
                 ) ?? new FrmPreaFechaFormalizaBaseData();
+                var fechaActual = connection.QuerySingle<DateTime>(
+                    "SELECT CONVERT(date, dbo.MyGetdate())");
 
                 var Result = new FrmPreaFechaFormalizaCargarResponse
                 {
@@ -64,6 +66,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     planilla_envio = ConvertirFecha(baseData.planilla_envio),
                     fecha_corte = ConvertirFecha(baseData.fecha_corte),
                     formalizacion = ConvertirFecha(baseData.formalizacion),
+                    fecha_actual = fechaActual,
                     monto = baseData.monto,
                     tasa = baseData.tasa,
                     dias = 0,
@@ -97,6 +100,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     new { Expediente = request.cod_preanalisis.Trim() },
                     commandType: CommandType.StoredProcedure
                 ) ?? new FrmPreaFechaFormalizaBaseData();
+                var fechaActual = connection.QuerySingle<DateTime>(
+                    "SELECT CONVERT(date, dbo.MyGetdate())");
 
                 var calculo = connection.QueryFirstOrDefault<FrmPreaFechaFormalizaCalculoSpData>(
                     "spCrdPrea_InteresesFormaliza_Calculo",
@@ -105,7 +110,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                         Expediente = request.cod_preanalisis.Trim(),
                         Monto = baseData.monto,
                         Tasa = baseData.tasa,
-                        Formalizacion = request.fecha_formaliza,
+                        Formalizacion = fechaActual,
                         Corte = ConvertirFecha(baseData.fecha_corte)
                     },
                     commandType: CommandType.StoredProcedure
@@ -114,7 +119,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 var Result = new FrmPreaFechaFormalizaCalcularResponse
                 {
                     fecha_corte = ConvertirFecha(baseData.fecha_corte),
-                    fecha_formaliza = request.fecha_formaliza,
+                    fecha_formaliza = fechaActual,
                     dias = calculo.dias,
                     monto_interes = calculo.monto_interes
                 };

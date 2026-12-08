@@ -99,6 +99,11 @@ namespace Galileo.BusinessLogic.ProGrX.Clientes
         {
             return _db.AF_Persona_Productos_Registra(CodEmpresa, request);
         }
+
+        public ErrorDto<List<AfRegistroDefaultResultadoDto>> AF_RegistroDefault_Obtener(int CodEmpresa)
+        {
+            return _db.AF_RegistroDefault_Obtener(CodEmpresa);
+        }
         public ErrorDto AF_RegistroDefault(int CodEmpresa, AfRegistroDefaultDto request)
         {
             return _db.AF_RegistroDefault(CodEmpresa, request);
@@ -152,6 +157,11 @@ namespace Galileo.BusinessLogic.ProGrX.Clientes
         public ErrorDto AF_Persona_Elimina(int CodEmpresa, string cedula)
         {
             return _db.AF_Persona_Elimina(CodEmpresa, cedula);
+        }
+
+        public ErrorDto<AfPersonaMovAuxDto> AF_Persona_Elimina_Validar(int CodEmpresa, string cedula)
+        {
+            return _db.AF_Persona_Elimina_Validar(CodEmpresa, cedula);
         }
 
         public ErrorDto<string> AF_Scroll_General(int CodEmpresa, int scrollCode, string id_promotor, int tipoScroll, string cod_Institucion, string cod_departamento)

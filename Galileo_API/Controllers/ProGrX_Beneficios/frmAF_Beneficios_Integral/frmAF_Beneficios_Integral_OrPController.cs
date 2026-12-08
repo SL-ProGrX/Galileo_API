@@ -50,6 +50,12 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         public ErrorDto<List<AfBeneIntegralCuentasLista>> CuentasBancariasLista_Obtener(int CodCliente, string? Cedula, int CodBanco)
             => _bl.CuentasBancariasLista_Obtener(CodCliente, Cedula, CodBanco);
 
+        /// <summary>Nombre y correo del destinatario según su identificación.</summary>
+        [Authorize]
+        [HttpGet("Destinatario_Obtener")]
+        public ErrorDto<AfiBeneDestinatario?> Destinatario_Obtener(int CodCliente, string? Identificacion)
+            => _bl.Destinatario_Obtener(CodCliente, Identificacion);
+
         /// <summary>Lista de productos.</summary>
         [Authorize]
         [HttpGet("ProductosLista_Obtener")]

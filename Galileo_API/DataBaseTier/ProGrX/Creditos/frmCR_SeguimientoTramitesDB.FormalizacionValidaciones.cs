@@ -175,6 +175,13 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                 mensajes.Add("- Tasa Facial no es correcta!");
             }
 
+            // VB6 solo rechaza números de pagaré negativos. El valor cero es válido
+            // en esta verificación y no se consulta nuevamente en REG_CREDITOS.
+            if (request.pagare < 0)
+            {
+                mensajes.Add("- # de Pagaré no es válido");
+            }
+
             if (string.Equals(request.emite_tipo.Trim(), "TE", StringComparison.OrdinalIgnoreCase)
                 && string.IsNullOrWhiteSpace(request.cuenta_bancaria))
             {
@@ -185,11 +192,6 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
             if (request.estado.Trim() is "A" or "C")
             {
                 mensajes.Add("- Esta Operación ya fue procesada");
-            }
-
-            if (request.pagare < 0)
-            {
-                mensajes.Add("- # de Pagaré no es válido");
             }
 
             if (request.primer_deduccion_anio < fechaSistema.Year)

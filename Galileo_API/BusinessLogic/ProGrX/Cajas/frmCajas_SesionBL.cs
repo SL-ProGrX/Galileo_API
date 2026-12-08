@@ -24,9 +24,11 @@ namespace Galileo_API.BusinessLogic.ProGrX.Cajas
         {
             return DbfrmCajas_Sesion.Cajas_Sesion_Obtener(codEmpresa, sesionId, caja, usuario, apertura, identificacion);
         }
-        public ErrorDto Cajas_Sesion_Inicia(int codEmpresa, string caja, string usuario, int apertura, int tipoId, string cedula, string nombre)
+
+        public ErrorDto Cajas_Sesion_Inicia(int codEmpresa, string usuario, CajasSesionIniciaRequestDto request)
         {
-            return DbfrmCajas_Sesion.Cajas_Sesion_Inicia(codEmpresa, caja, usuario, apertura, tipoId, cedula, nombre);
+            return DbfrmCajas_Sesion.Cajas_Sesion_Inicia(
+                codEmpresa, usuario, request);
         }
 
         public ErrorDto<CajasSesionFinalizaResultDto> Cajas_Sesion_Finaliza(int codEmpresa, int sesionId, string usuario)

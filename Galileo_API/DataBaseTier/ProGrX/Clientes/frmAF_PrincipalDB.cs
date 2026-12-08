@@ -17,6 +17,7 @@ namespace Galileo.DataBaseTier
         private const string CONSULTA_REALIZADA_CORRECTAMENTE = "Consulta realizada correctamente";
         private const string OPERACION_REALIZADA_CORRECTAMENTE = "Operación realizada correctamente";
         private const string CAMPO_COD_INSTITUCION = "cod_institucion";
+        private const int LARGO_DIMEX = 12;
         private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
 
         public FrmAFPrincipalDB(IConfiguration config)
@@ -352,9 +353,9 @@ namespace Galileo.DataBaseTier
                 new
                 {
                     Cedula = request.Cedula,
-                    Ingreso = request.Ingreso,
+                    Salario = request.Ingreso,
                     Usuario = request.Usuario,
-                    Tipo = request.Tipo
+                    MaestroUpd = request.Tipo
                 },
                 "Ingreso económico registrado correctamente");
         }
@@ -522,6 +523,23 @@ namespace Galileo.DataBaseTier
         /// <param name="CodEmpresa"></param>
         /// <param name="req"></param>
         /// <returns></returns>
+        public ErrorDto<List<AfRegistroDefaultResultadoDto>> AF_RegistroDefault_Obtener(int CodEmpresa)
+        {
+            var result = DbHelper.WithConn(CreatePortalDb(), CodEmpresa, connection =>
+                connection.Query<AfRegistroDefaultResultadoDto>(
+                    "dbo.spAFI_RegistroDefault",
+                    commandType: CommandType.StoredProcedure).ToList());
+
+            return result.Code == 0
+                ? DbHelper.CreateOkResponse(
+                    result.Result ?? new List<AfRegistroDefaultResultadoDto>(),
+                    CONSULTA_REALIZADA_CORRECTAMENTE)
+                : DbHelper.CreateErrorResponse(
+                    result.Description ?? "Error al obtener los valores predeterminados.",
+                    result.Code.GetValueOrDefault(-1),
+                    new List<AfRegistroDefaultResultadoDto>());
+        }
+
         public ErrorDto AF_RegistroDefault(int CodEmpresa, AfRegistroDefaultDto req)
         {
             return ExecuteStoredProcedure(
@@ -652,35 +670,40 @@ namespace Galileo.DataBaseTier
 
             var result = DbHelper.WithConn(CreatePortalDb(), CodEmpresa, connection =>
             {
-                using var multi = connection.QueryMultiple(
+                AfConsultasGeneralesDto consultas;
+                using (var multi = connection.QueryMultiple(
                     "spAF_Persona_Consultas",
                     new
                     {
                         Cedula = cedula.Trim(),
                         Usuario = (usuario ?? string.Empty).Trim()
                     },
-                    commandType: CommandType.StoredProcedure);
-
-                return new AfConsultasGeneralesDto
+                    commandType: CommandType.StoredProcedure))
                 {
-                    Telefonos = multi.Read<AfTelefonosDto>().ToList(),
-                    CuentasBancarias = multi.Read<AfCuentaBancariaDto>().ToList(),
-                    Beneficiarios = multi.Read<AfPersonaBeneficiarioDto>().ToList(),
-                    Tarjetas = multi.Read<AfTarjetaDto>().ToList(),
-                    Localizaciones = multi.Read<AfDireccionDto>().ToList(),
-                    Ingresos = multi.Read<AfPersonaIngresoDto>().ToList(),
-                    Renuncias = multi.Read<AfPersonaRenunciaDto>().ToList(),
-                    Liquidaciones = multi.Read<AfPersonaLiquidacionDto>().ToList(),
-                    Nombramientos = multi.Read<AfPersonaNombramientoDto>().ToList(),
-                    Salarios = multi.Read<AfPersonaSalarioDto>().ToList(),
-                    Emails = multi.Read<AfPersonaEmailDto>().ToList(),
-                    Motivos = multi.Read<AfMotivosDto>().ToList(),
-                    Canales = multi.Read<AfCanalesDto>().ToList(),
-                    Preferencias = multi.Read<AfPreferenciaDto>().ToList(),
-                    Bienes = multi.Read<AfBienDto>().ToList(),
-                    Escolaridad = multi.Read<AfEscolaridadDto>().ToList(),
-                    Relaciones = multi.Read<AfPersonaRelacionDto>().ToList()
-                };
+                    consultas = new AfConsultasGeneralesDto
+                    {
+                        Telefonos = multi.Read<AfTelefonosDto>().ToList(),
+                        CuentasBancarias = multi.Read<AfCuentaBancariaDto>().ToList(),
+                        Beneficiarios = multi.Read<AfPersonaBeneficiarioDto>().ToList(),
+                        Tarjetas = multi.Read<AfTarjetaDto>().ToList(),
+                        Localizaciones = multi.Read<AfDireccionDto>().ToList(),
+                        Ingresos = multi.Read<AfPersonaIngresoDto>().ToList(),
+                        Renuncias = multi.Read<AfPersonaRenunciaDto>().ToList(),
+                        Liquidaciones = multi.Read<AfPersonaLiquidacionDto>().ToList(),
+                        Nombramientos = multi.Read<AfPersonaNombramientoDto>().ToList(),
+                        Salarios = multi.Read<AfPersonaSalarioDto>().ToList(),
+                        Emails = multi.Read<AfPersonaEmailDto>().ToList(),
+                        Motivos = multi.Read<AfMotivosDto>().ToList(),
+                        Canales = multi.Read<AfCanalesDto>().ToList(),
+                        Preferencias = multi.Read<AfPreferenciaDto>().ToList(),
+                        Bienes = multi.Read<AfBienDto>().ToList(),
+                        Escolaridad = multi.Read<AfEscolaridadDto>().ToList(),
+                        Relaciones = multi.Read<AfPersonaRelacionDto>().ToList()
+                    };
+                }
+
+                AF_Persona_Telefono_Principal_Marcar(connection, cedula.Trim(), consultas.Telefonos);
+                return consultas;
             });
 
             return result.Code == 0
@@ -689,6 +712,22 @@ namespace Galileo.DataBaseTier
                     result.Description ?? "Error al consultar información general de la persona.",
                     result.Code.GetValueOrDefault(-1),
                     new AfConsultasGeneralesDto());
+        }
+
+        /// <summary>Marca el teléfono principal (el SP de consulta no devuelve ese dato).</summary>
+        private static void AF_Persona_Telefono_Principal_Marcar(
+            System.Data.IDbConnection connection,
+            string cedula,
+            List<AfTelefonosDto>? telefonos)
+        {
+            const string query = @"SELECT CONVERT(varchar(20), TELEFONO)
+                                   FROM TELEFONOS
+                                   WHERE CEDULA = @cedula AND IND_PRINCIPAL = 1";
+            var principales = connection.Query<string>(query, new { cedula }).ToHashSet();
+            foreach (var telefono in telefonos ?? [])
+            {
+                telefono.IndPrincipal = principales.Contains(telefono.Telefono ?? string.Empty) ? 1 : 0;
+            }
         }
 
         /// <summary>
@@ -769,6 +808,26 @@ namespace Galileo.DataBaseTier
         }
 
         /// <summary>
+        /// Consulta si la persona tiene referencias en otros módulos que impidan eliminarla.
+        /// </summary>
+        public ErrorDto<AfPersonaMovAuxDto> AF_Persona_Elimina_Validar(int CodEmpresa, string cedula)
+        {
+            var result = DbHelper.ExecuteSingleQuery<AfPersonaMovAuxDto>(
+                CreatePortalDb(),
+                CodEmpresa,
+                "exec spAFIPersonaMovAux @Cedula",
+                null,
+                new { Cedula = cedula.Trim() });
+
+            return result.Code == 0
+                ? DbHelper.CreateOkResponse(result.Result ?? new AfPersonaMovAuxDto())
+                : DbHelper.CreateErrorResponse(
+                    result.Description ?? "Error al validar las referencias de la persona.",
+                    result.Code.GetValueOrDefault(-1),
+                    new AfPersonaMovAuxDto());
+        }
+
+        /// <summary>
         /// Elimina persona
         /// </summary>
         /// <param name="CodEmpresa"></param>
@@ -776,6 +835,22 @@ namespace Galileo.DataBaseTier
         /// <returns></returns>
         public ErrorDto AF_Persona_Elimina(int CodEmpresa, string cedula)
         {
+            var validacion = AF_Persona_Elimina_Validar(CodEmpresa, cedula);
+            if (validacion.Code != 0)
+            {
+                return DbHelper.ErrorResponse(
+                    validacion.Description ?? "Error al validar las referencias de la persona.",
+                    validacion.Code.GetValueOrDefault(-1));
+            }
+
+            var referencias = validacion.Result ?? new AfPersonaMovAuxDto();
+            if (referencias.Total > 0)
+            {
+                return DbHelper.ErrorResponse(
+                    ConstruirMensajeReferenciasPersona(referencias),
+                    -1);
+            }
+
             const string query = @"delete from socios WHERE cedula = @cedula";
             var result = DbHelper.ExecuteNonQuery(
                 CreatePortalDb(),
@@ -786,6 +861,15 @@ namespace Galileo.DataBaseTier
             return result.Code == 0
                 ? DbHelper.OkResponse(OPERACION_REALIZADA_CORRECTAMENTE)
                 : DbHelper.ErrorResponse(result.Description ?? "Error al eliminar persona.", result.Code.GetValueOrDefault(-1));
+        }
+
+        private static string ConstruirMensajeReferenciasPersona(AfPersonaMovAuxDto referencias)
+        {
+            return "Tiene referencias en otros módulos. " +
+                   $"Patrimonio: {referencias.Patrimonio}; " +
+                   $"Fondos: {referencias.Fondos}; " +
+                   $"Créditos: {referencias.Creditos}; " +
+                   $"Fianzas: {referencias.Fianzas}.";
         }
 
         /// <summary>
@@ -892,6 +976,12 @@ namespace Galileo.DataBaseTier
         public ErrorDto AF_Persona_Dimex_Add(int codEmpresa, string req)
         {
             var request = JsonConvert.DeserializeObject<AfPersonaDimexAddDto>(req) ?? new AfPersonaDimexAddDto();
+            var dimex = $"{request.dimex}".Trim();
+            if (dimex.Length > 0 && (dimex.Length != LARGO_DIMEX || !dimex.All(char.IsAsciiDigit)))
+            {
+                return DbHelper.ErrorResponse($"El DIMEX debe tener {LARGO_DIMEX} números.");
+            }
+
             return ExecuteStoredProcedure(
                 codEmpresa,
                 "dbo.spAFI_Persona_Dimex_Add",

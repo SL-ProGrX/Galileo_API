@@ -137,7 +137,7 @@ namespace Galileo_API.Models.ProGrX_Procesos
         public string cedula { get; set; } = string.Empty;
         public string nombre { get; set; } = string.Empty;
         public long id_solicitud { get; set; } = 0;
-        public int cod_linea { get; set; } = 0;
+        public string cod_linea { get; set; } = string.Empty;
         public string linea_desc { get; set; } = string.Empty;
         public decimal monto_cuota { get; set; } = 0;
         public string tipo_desc { get; set; } = string.Empty;

@@ -211,6 +211,14 @@ namespace Galileo.Controllers.ProGrX.Fondos
         }
 
         [Authorize]
+        [ValidateAntiForgeryToken]
+        [HttpPost("Fnd_Plan_Recaudo_Config")]
+        public ErrorDto<FndPlanRecaudoDto> Fnd_Plan_Recaudo_Config(int CodEmpresa, string usuario, int codoperadora, string codplan)
+        {
+            return _BL.Fnd_Plan_Recaudo_Config(CodEmpresa, usuario, codoperadora, codplan);
+        }
+
+        [Authorize]
         [HttpGet("FechaServidor_Obtener")]
         public ErrorDto FechaServidor_Obtener(int CodEmpresa)
         {

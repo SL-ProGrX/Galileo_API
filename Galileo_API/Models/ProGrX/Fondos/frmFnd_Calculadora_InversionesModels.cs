@@ -9,6 +9,7 @@
         public DateTime? Web_Vence { get; set; }
         public bool Capitaliza_Rendimientos { get; set; }
         public decimal Tasa_Margen_Negociacion { get; set; }
+        public int Base_Calculo { get; set; }
     }
 
     public class FndCalculadoraInversionesFlujoData

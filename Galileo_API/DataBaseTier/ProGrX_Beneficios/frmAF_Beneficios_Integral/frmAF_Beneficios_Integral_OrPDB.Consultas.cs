@@ -102,6 +102,55 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
             return new ErrorDto { Code = resultadoValidacion.Codigo, Description = resultadoValidacion.Mensaje };
         }
 
+        // Primera coincidencia por prioridad: persona, proveedor, último pago de beneficios y padrón.
+        private const string SqlDestinatario = @"
+            SELECT TOP 1 D.nombre, D.email, D.origen
+            FROM (
+                SELECT 1 AS prioridad, RTRIM(S.NOMBRE) AS nombre, RTRIM(ISNULL(S.AF_EMAIL, '')) AS email, 'S' AS origen
+                FROM SOCIOS S
+                WHERE S.CEDULA = @identificacion
+                UNION ALL
+                SELECT 2, RTRIM(P.DESCRIPCION), RTRIM(ISNULL(P.EMAIL, '')), 'P'
+                FROM CXP_PROVEEDORES P
+                WHERE REPLACE(P.CEDJUR, '-', '') = @identificacion
+                UNION ALL
+                SELECT 3, U.nombre, U.email, 'A'
+                FROM (
+                    SELECT TOP 1 RTRIM(A.T_BENEFICIARIO) AS nombre, RTRIM(ISNULL(A.T_EMAIL, '')) AS email
+                    FROM AFI_BENE_PAGO A
+                    WHERE A.T_IDENTIFICACION = @identificacion AND ISNULL(A.T_BENEFICIARIO, '') <> ''
+                    ORDER BY A.REGISTRO_FECHA DESC
+                ) U
+                UNION ALL
+                SELECT 4, RTRIM(N.NOMBRE), '', 'N'
+                FROM vSys_Padron_Nacional N
+                WHERE N.IDENTIFICACION = @identificacion
+            ) D
+            ORDER BY D.prioridad";
+
+        /// <summary>
+        /// Obtiene nombre y correo del destinatario de un pago según su identificación.
+        /// Retorna Result nulo cuando la identificación no existe en el sistema.
+        /// </summary>
+        public ErrorDto<AfiBeneDestinatario?> Destinatario_Obtener(int CodCliente, string? Identificacion)
+        {
+            var identificacion = (Identificacion ?? string.Empty).Replace("-", string.Empty).Trim();
+            if (identificacion.Length == 0)
+            {
+                return new ErrorDto<AfiBeneDestinatario?> { Code = 0, Description = "Ok" };
+            }
+
+            var result = DbHelper.WithConn(CreatePortalDb(), CodCliente, connection =>
+                connection.QueryFirstOrDefault<AfiBeneDestinatario>(SqlDestinatario, new { identificacion }));
+
+            return new ErrorDto<AfiBeneDestinatario?>
+            {
+                Code = result.Code,
+                Description = result.Description,
+                Result = result.Result
+            };
+        }
+
         /// <summary>
         /// Obtiene la lista de proyecciones de pago del beneficio del socio.
         /// </summary>
