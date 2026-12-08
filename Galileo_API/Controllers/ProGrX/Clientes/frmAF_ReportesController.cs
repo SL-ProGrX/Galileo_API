@@ -91,7 +91,7 @@ namespace Galileo.Controllers
 
         [Authorize]
         [HttpGet("AF_Configuracion_Miembros_Obtener")]
-        public ErrorDto<List<AfGrupoMiembroDto>> AF_Configuracion_Miembros_Obtener(int CodEmpresa, int CodGrupo)
+        public ErrorDto<List<AfGrupoMiembroDto>> AF_Configuracion_Miembros_Obtener(int CodEmpresa, string CodGrupo)
         {
             return BL_AF_Reportes.AF_Configuracion_Miembros_Obtener(CodEmpresa, CodGrupo);
         }

@@ -109,10 +109,10 @@ namespace Galileo.DataBaseTier
                 """
                 INSERT INTO pv_requi_detalle
                     (linea, cod_requisicion, cod_producto, cantidad, despacho,
-                     cod_bodega)
+                     cod_bodega, costo)
                 VALUES
                     (@Linea, @CodRequisicion, @CodProducto, @Cantidad, 0,
-                     @CodBodega)
+                     @CodBodega, @Costo)
                 """,
                 new
                 {
@@ -120,7 +120,8 @@ namespace Galileo.DataBaseTier
                     CodRequisicion = codRequisicion,
                     CodProducto = item.cod_producto.Trim(),
                     Cantidad = item.cantidad,
-                    CodBodega = InvTranRequisiciones_Texto_Opcional(item.cod_bodega)
+                    CodBodega = InvTranRequisiciones_Texto_Opcional(item.cod_bodega),
+                    Costo = item.costo
                 },
                 transaction);
         }
@@ -183,7 +184,7 @@ namespace Galileo.DataBaseTier
         }
 
         /// <summary>
-        /// Obtiene el detalle con el costo regular del producto.
+        /// Obtiene el detalle con el costo guardado en la línea o, si no tiene, el regular.
         /// </summary>
         /// <param name="CodEmpresa">Código de empresa.</param>
         /// <param name="CodRequisicion">Código de requisición.</param>
@@ -208,9 +209,9 @@ namespace Galileo.DataBaseTier
                        D.cod_producto,
                        P.descripcion,
                        D.cantidad,
-                       P.costo_regular AS costo,
+                       ISNULL(D.costo, P.costo_regular) AS costo,
                        P.costo_regular AS costo_registrado,
-                       D.cantidad * P.costo_regular AS total,
+                       D.cantidad * ISNULL(D.costo, P.costo_regular) AS total,
                        ISNULL(D.despacho, 0) AS despacho,
                        RTRIM(ISNULL(D.cod_bodega, '')) AS cod_bodega,
                        ISNULL(B.descripcion, '') AS bodega
