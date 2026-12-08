@@ -14,7 +14,7 @@ namespace Galileo.BusinessLogic.ProGrX.Clientes
             _db = new FrmAFCrSeguimientoDB(config);
         }
 
-        public ErrorDto<List<AfCrSeguimientoData>> AF_CR_Seguimiento_Obtener(int CodEmpresa, AfCrSeguimientoFiltros filtros)
+        public ErrorDto<AfCrSeguimientoLista> AF_CR_Seguimiento_Obtener(int CodEmpresa, AfCrSeguimientoFiltros filtros)
         {
             return _db.AF_CR_Seguimiento_Obtener(CodEmpresa, filtros);
         }
@@ -49,9 +49,9 @@ namespace Galileo.BusinessLogic.ProGrX.Clientes
             return _db.AF_CR_Seguimiento_Obtener_Provincia(CodEmpresa);
         }
 
-        public ErrorDto<List<DropDownListaGenericaModel>> AF_CR_Seguimiento_Obtener_Zona(int CodEmpresa)
+        public ErrorDto<List<DropDownListaGenericaModel>> AF_CR_Seguimiento_Obtener_Zona(int CodEmpresa, string? usuario)
         {
-            return _db.AF_CR_Seguimiento_Obtener_Zona(CodEmpresa);
+            return _db.AF_CR_Seguimiento_Obtener_Zona(CodEmpresa, usuario);
         }
 
         public ErrorDto<AfCrSeguimientoDetalle?> AF_CR_Seguimiento_Obtener_Detalle_Renuncia(int CodEmpresa, int codRenuncia)

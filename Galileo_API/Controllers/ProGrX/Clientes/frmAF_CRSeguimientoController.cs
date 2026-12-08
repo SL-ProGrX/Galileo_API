@@ -21,7 +21,7 @@ namespace Galileo.Controllers.ProGrX.Clientes
         [Authorize]
         [ValidateAntiForgeryToken]
         [HttpPost("AF_CR_Seguimiento_Obtener")]
-        public ErrorDto<List<AfCrSeguimientoData>> AF_CR_Seguimiento_Obtener(int CodEmpresa, [FromBody] AfCrSeguimientoFiltros filtros)
+        public ErrorDto<AfCrSeguimientoLista> AF_CR_Seguimiento_Obtener(int CodEmpresa, [FromBody] AfCrSeguimientoFiltros filtros)
         {
             return _bl.AF_CR_Seguimiento_Obtener(CodEmpresa, filtros);
         }
@@ -70,9 +70,9 @@ namespace Galileo.Controllers.ProGrX.Clientes
 
         [Authorize]
         [HttpGet("AF_CR_Seguimiento_Obtener_Zona")]
-        public ErrorDto<List<DropDownListaGenericaModel>> AF_CR_Seguimiento_Obtener_Zona(int CodEmpresa)
+        public ErrorDto<List<DropDownListaGenericaModel>> AF_CR_Seguimiento_Obtener_Zona(int CodEmpresa, string? usuario = null)
         {
-            return _bl.AF_CR_Seguimiento_Obtener_Zona(CodEmpresa);
+            return _bl.AF_CR_Seguimiento_Obtener_Zona(CodEmpresa, usuario);
         }
 
         [Authorize]

@@ -101,8 +101,15 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                     SysPlanPagos = globalesResponse.Result.SysPlanPagos
                 });
 
-            if (response.Code != 0 || response.Result is null)
-                return CR_CorreccionCreditos_Consulta_Error(response.Description ?? "La operación no se encontró o está cancelada.");
+            if (response.Code != 0)
+                return DbHelper.CreateErrorResponse(
+                    response.Description ?? "No fue posible consultar la operación.",
+                    -1,
+                    new CrCorreccionCreditosConsultaResponse());
+
+            // Sin registro la consulta responde con descripción "Ok": no debe mostrarse como mensaje.
+            if (response.Result is null)
+                return CR_CorreccionCreditos_Consulta_Error("La operación no se encontró o está cancelada.");
 
             response.Result.sys_plan_pagos = globalesResponse.Result.SysPlanPagos == 1;
             return DbHelper.CreateOkResponse(new CrCorreccionCreditosConsultaResponse

@@ -18,10 +18,20 @@
         public string? UnidadProgramaticaDesc { get; set; }
         public string? UnidadTrabajo { get; set; }
         public string? UnidadTrabajoDesc { get; set; }
+        /// <summary>Zona de la unidad programática de la renuncia: código - descripción.</summary>
+        public string? Zona { get; set; }
+    }
+
+    public class AfCrSeguimientoLista
+    {
+        public int total { get; set; }
+        public List<AfCrSeguimientoData> lista { get; set; } = new();
     }
 
     public class AfCrSeguimientoFiltros
     {
+        /// <summary>Paginación, búsqueda y orden de la tabla. En pagina viaja el registro inicial.</summary>
+        public FiltrosLazyLoadData? Lazy { get; set; }
         public int? RenunciaIni { get; set; }
         public int? RenunciaFin { get; set; }
         public string? Estado { get; set; }
