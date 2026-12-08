@@ -19,6 +19,14 @@ namespace Galileo.Models.INV
         public DateTime? procesa_fecha { get; set; }
         public string recibe_user { get; set; } = string.Empty;
         public string responsable_activo { get; set; } = string.Empty;
+        public bool puede_editar { get; set; }
+        public string? unidad_negocio_nombre { get; set; }
+        public string? centro_costo_nombre { get; set; }
+    }
+
+    public class TranRequisicionGuardarRequest : TranRequisicionData
+    {
+        public List<InvReqProduc>? productos { get; set; }
     }
 
     public class InvReqProduc

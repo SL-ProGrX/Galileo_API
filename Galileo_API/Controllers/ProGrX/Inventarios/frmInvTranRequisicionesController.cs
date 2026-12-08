@@ -27,7 +27,8 @@ namespace Galileo.Controllers
         {
             return _bl.InvTranRequisicion_Obtener(
                 CodEmpresa,
-                CodRequisicion);
+                CodRequisicion,
+                User.ObtenerUsuario());
         }
 
         [HttpGet("InvRequesicionProduc_Obtener")]
@@ -56,7 +57,7 @@ namespace Galileo.Controllers
         [HttpPost("InvTranRequisicion_Insertar")]
         public ErrorDto InvTranRequisicion_Insertar(
             int CodEmpresa,
-            TranRequisicionData request)
+            TranRequisicionGuardarRequest request)
         {
             return _bl.InvTranRequisicion_Insertar(CodEmpresa, request);
         }
@@ -65,9 +66,9 @@ namespace Galileo.Controllers
         [HttpPost("InvTranRequisicion_Actualizar")]
         public ErrorDto InvTranRequisicion_Actualizar(
             int CodEmpresa,
-            TranRequisicionData request)
+            TranRequisicionGuardarRequest request)
         {
-            return _bl.InvTranRequisicion_Actualizar(CodEmpresa, request);
+            return _bl.InvTranRequisicion_Actualizar(CodEmpresa, request, User.ObtenerUsuario());
         }
 
         [ValidateAntiForgeryToken]
@@ -91,7 +92,8 @@ namespace Galileo.Controllers
             return _bl.InvRequesicionProduc_Insertar(
                 CodEmpresa,
                 CodRequisicion,
-                producLineas);
+                producLineas,
+                User.ObtenerUsuario());
         }
 
         [HttpGet("InvTranRequisicion_Autorizacion_Validar")]
@@ -157,7 +159,8 @@ namespace Galileo.Controllers
             return _bl.InvRequisicionProduc_Eliminar(
                 CodEmpresa,
                 CodRequisicion,
-                Linea);
+                Linea,
+                User.ObtenerUsuario());
         }
 
         [HttpGet("UENS_Obtener")]

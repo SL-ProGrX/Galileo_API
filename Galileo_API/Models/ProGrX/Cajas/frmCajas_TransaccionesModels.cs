@@ -219,4 +219,44 @@ namespace Galileo_API.Models.ProGrX.Cajas
         public string? TipoDocumento { get; set; }
         public string? TipoComprobante { get; set; }
     }
+
+    /// <summary>
+    /// Datos de pantalla para aplicar un concepto de cajas.
+    /// </summary>
+    public class CajasTransaccionAplicarParams
+    {
+        public string? Usuario { get; set; }
+        public string? Cod_Caja { get; set; }
+        public int? Cod_Apertura { get; set; }
+        public int? Sesion_Id { get; set; }
+        public string? Cod_Oficina { get; set; }
+        public int? Cod_Contabilidad { get; set; }
+        public string? Cliente_Identificacion { get; set; }
+        public string? Cliente_Nombre { get; set; }
+        public string? Cod_Recaudador { get; set; }
+        public string? Cod_Servicio { get; set; }
+        public string? Num_Referencia { get; set; }
+        public string? Detalle { get; set; }
+        public string? Tipo_Documento { get; set; }
+        public string? Cod_Divisa { get; set; }
+        public decimal? Monto { get; set; }
+        public decimal? Total_Cajas { get; set; }
+        public string? Tiquete { get; set; }
+        public string? Tipo_Comprobante { get; set; }
+        public bool? Recibo_Digital { get; set; }
+    }
+
+    public class CajasTransaccionAplicarResult
+    {
+        [JsonPropertyName("Tipo_Documento")]
+        public string? Tipo_Documento { get; set; }
+        [JsonPropertyName("Cod_Transaccion")]
+        public string? Cod_Transaccion { get; set; }
+        [JsonPropertyName("Advertencias")]
+        public string? Advertencias { get; set; }
+        [JsonPropertyName("Documento_Electronico")]
+        public string? Documento_Electronico { get; set; }
+        [JsonPropertyName("Errores_Emision")]
+        public string? Errores_Emision { get; set; }
+    }
 }

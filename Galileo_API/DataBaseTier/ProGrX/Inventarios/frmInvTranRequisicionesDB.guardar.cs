@@ -1,6 +1,7 @@
 ﻿using Dapper;
 using Galileo.Models.ERROR;
 using Galileo.Models.INV;
+using System.Data;
 using System.Globalization;
 
 namespace Galileo.DataBaseTier
@@ -15,7 +16,7 @@ namespace Galileo.DataBaseTier
         /// <returns>Consecutivo generado.</returns>
         public ErrorDto InvTranRequisicion_Insertar(
             int CodEmpresa,
-            TranRequisicionData? request)
+            TranRequisicionGuardarRequest? request)
         {
             if (request is null)
             {
@@ -80,6 +81,12 @@ namespace Galileo.DataBaseTier
                             },
                             transaction);
 
+                        if (request.productos is not null)
+                        {
+                            InvTranRequisiciones_Detalle_Reemplazar(
+                                connection, transaction, consecutivo, request.productos);
+                        }
+
                         transaction.Commit();
 
                         return consecutivo.ToString(
@@ -105,10 +112,12 @@ namespace Galileo.DataBaseTier
         /// </summary>
         /// <param name="CodEmpresa">Código de empresa.</param>
         /// <param name="request">Datos de la requisición.</param>
+        /// <param name="usuario">Usuario autenticado que guarda los cambios.</param>
         /// <returns>Resultado de la actualización.</returns>
         public ErrorDto InvTranRequisicion_Actualizar(
             int CodEmpresa,
-            TranRequisicionData? request)
+            TranRequisicionGuardarRequest? request,
+            string usuario)
         {
             if (request is null || request.cod_requisicion <= 0)
             {
@@ -124,56 +133,49 @@ namespace Galileo.DataBaseTier
                     -2);
             }
 
-            if (string.IsNullOrWhiteSpace(request.genera_user))
-            {
-                return DbHelper.ErrorResponse(
-                    "El usuario generador es requerido.",
-                    -2);
-            }
-
-            var result = DbHelper.ExecuteNonQueryWithResult(
-                InvTranRequisiciones_Portal_Crear(),
+            string centroDestino = request.cod_unidad?.Trim() ?? string.Empty;
+            return InvTranRequisiciones_Edicion_Ejecutar(
                 CodEmpresa,
-                """
-                UPDATE pv_requisiciones
-                SET cod_entsal = @CodEntsal,
-                    genera_fecha = GETDATE(),
-                    documento = @Documento,
-                    notas = @Notas,
-                    genera_user = @GeneraUser,
-                    plantilla = @Plantilla,
-                    cod_unidad = @CodUnidad,
-                    recibe_user = @RecibeUser,
-                    responsable_activo = @ResponsableActivo
-                WHERE cod_requisicion = @CodRequisicion
-                  AND estado = 'S'
-                """,
-                new
+                request.cod_requisicion,
+                usuario,
+                centroDestino,
+                (connection, transaction) =>
                 {
-                    CodRequisicion = request.cod_requisicion,
-                    CodEntsal = request.cod_entsal.Trim(),
-                    Documento = request.documento ?? string.Empty,
-                    Notas = request.notas ?? string.Empty,
-                    GeneraUser = request.genera_user.Trim(),
-                    Plantilla = request.plantilla,
-                    CodUnidad = InvTranRequisiciones_Texto_Opcional(request.cod_unidad),
-                    RecibeUser = InvTranRequisiciones_Texto_Opcional(request.recibe_user),
-                    ResponsableActivo = InvTranRequisiciones_Texto_Opcional(request.responsable_activo)
+                    connection.Execute(
+                        """
+                        UPDATE pv_requisiciones
+                        SET cod_entsal = @CodEntsal,
+                            genera_fecha = GETDATE(),
+                            documento = @Documento,
+                            notas = @Notas,
+                            plantilla = @Plantilla,
+                            cod_unidad = @CodUnidad,
+                            recibe_user = @RecibeUser,
+                            responsable_activo = @ResponsableActivo
+                        WHERE cod_requisicion = @CodRequisicion
+                          AND estado = 'S'
+                        """,
+                        new
+                        {
+                            CodRequisicion = request.cod_requisicion,
+                            CodEntsal = request.cod_entsal.Trim(),
+                            Documento = request.documento ?? string.Empty,
+                            Notas = request.notas ?? string.Empty,
+                            Plantilla = request.plantilla,
+                            CodUnidad = centroDestino,
+                            RecibeUser = InvTranRequisiciones_Texto_Opcional(request.recibe_user),
+                            ResponsableActivo = InvTranRequisiciones_Texto_Opcional(request.responsable_activo)
+                        },
+                        transaction);
+
+                    if (request.productos is not null)
+                    {
+                        InvTranRequisiciones_Detalle_Reemplazar(
+                            connection, transaction, request.cod_requisicion, request.productos);
+                    }
+
+                    return DbHelper.OkResponse("Requisición actualizada correctamente.");
                 });
-
-            if (result.Code != 0)
-            {
-                return DbHelper.ErrorResponse(
-                    result.Description ?? "Error al actualizar la requisici&oacute;n.",
-                    result.Code.GetValueOrDefault(-1));
-            }
-
-            return result.Result > 0
-                ? DbHelper.OkResponse(
-                    "Requisici&oacute;n actualizada correctamente.")
-                : DbHelper.ErrorResponse(
-                    "La requisici&oacute;n no existe o no est&aacute; solicitada.",
-                    -2);
         }
 
         /// <summary>
@@ -250,91 +252,29 @@ namespace Galileo.DataBaseTier
         /// <param name="CodEmpresa">Código de empresa.</param>
         /// <param name="CodRequisicion">Código de requisición.</param>
         /// <param name="producLineas">Líneas visibles que se van a guardar.</param>
+        /// <param name="usuario">Usuario autenticado que modifica el detalle.</param>
         /// <returns>Resultado del guardado.</returns>
         public ErrorDto InvRequesicionProduc_Insertar(
             int CodEmpresa,
             int CodRequisicion,
-            List<InvReqProduc>? producLineas)
+            List<InvReqProduc>? producLineas,
+            string usuario)
         {
             if (CodRequisicion <= 0 || producLineas is null)
             {
-                return DbHelper.ErrorResponse(
-                    "Los datos del detalle son requeridos.",
-                    -2);
+                return DbHelper.ErrorResponse("Los datos del detalle son requeridos.", -2);
             }
 
-            var result = DbHelper.WithConn(
-                InvTranRequisiciones_Portal_Crear(),
+            return InvTranRequisiciones_Edicion_Ejecutar(
                 CodEmpresa,
-                connection =>
+                CodRequisicion,
+                usuario,
+                null,
+                (connection, transaction) =>
                 {
-                    connection.Open();
-                    using var transaction = connection.BeginTransaction();
-
-                    try
-                    {
-                        string? estado = connection.QueryFirstOrDefault<string>(
-                            """
-                            SELECT estado
-                            FROM pv_requisiciones WITH (UPDLOCK, HOLDLOCK)
-                            WHERE cod_requisicion = @CodRequisicion
-                            """,
-                            new { CodRequisicion },
-                            transaction);
-
-                        if (estado != "S")
-                        {
-                            transaction.Rollback();
-                            return false;
-                        }
-
-                        InvTranRequisiciones_Detalle_Eliminar(
-                            connection,
-                            transaction,
-                            CodRequisicion);
-
-                        for (int indice = 0; indice < producLineas.Count; indice++)
-                        {
-                            InvReqProduc item = producLineas[indice];
-
-                            if (string.IsNullOrWhiteSpace(item.cod_producto)
-                                || item.cantidad <= 0)
-                            {
-                                continue;
-                            }
-
-                            InvTranRequisiciones_Detalle_Insertar(
-                                connection,
-                                transaction,
-                                CodRequisicion,
-                                indice + 1,
-                                item);
-                        }
-
-                        transaction.Commit();
-                        return true;
-                    }
-                    catch
-                    {
-                        transaction.Rollback();
-                        throw;
-                    }
+                    InvTranRequisiciones_Detalle_Reemplazar(connection, transaction, CodRequisicion, producLineas);
+                    return DbHelper.OkResponse("Información guardada satisfactoriamente.");
                 });
-
-            if (result.Code != 0)
-            {
-                return DbHelper.ErrorResponse(
-                    result.Description
-                        ?? "Error al guardar los productos de la requisici&oacute;n.",
-                    result.Code.GetValueOrDefault(-1));
-            }
-
-            return result.Result
-                ? DbHelper.OkResponse(
-                    "Informaci&oacute;n guardada satisfactoriamente.")
-                : DbHelper.ErrorResponse(
-                    "La requisici&oacute;n no existe o no est&aacute; solicitada.",
-                    -2);
         }
 
         /// <summary>
@@ -343,11 +283,13 @@ namespace Galileo.DataBaseTier
         /// <param name="CodEmpresa">Código de empresa.</param>
         /// <param name="CodRequisicion">Código de requisición.</param>
         /// <param name="Linea">Número de línea.</param>
+        /// <param name="usuario">Usuario autenticado que modifica el detalle.</param>
         /// <returns>Resultado de la eliminación.</returns>
         public ErrorDto InvRequisicionProduc_Eliminar(
             int CodEmpresa,
             int CodRequisicion,
-            int Linea)
+            int Linea,
+            string usuario)
         {
             if (CodRequisicion <= 0 || Linea <= 0)
             {
@@ -356,30 +298,145 @@ namespace Galileo.DataBaseTier
                     -2);
             }
 
-            var result = DbHelper.ExecuteNonQueryWithResult(
-                InvTranRequisiciones_Portal_Crear(),
+            return InvTranRequisiciones_Edicion_Ejecutar(
                 CodEmpresa,
-                """
-                DELETE FROM pv_requi_detalle
-                WHERE cod_requisicion = @CodRequisicion
-                  AND linea = @Linea
-                """,
-                new { CodRequisicion, Linea });
+                CodRequisicion,
+                usuario,
+                null,
+                (connection, transaction) =>
+                {
+                    int afectadas = connection.Execute(
+                        """
+                        DELETE FROM pv_requi_detalle
+                        WHERE cod_requisicion = @CodRequisicion
+                          AND linea = @Linea
+                        """,
+                        new { CodRequisicion, Linea },
+                        transaction);
 
-            if (result.Code != 0)
+                    return afectadas > 0
+                        ? DbHelper.OkResponse("Línea de requisición eliminada correctamente.")
+                        : DbHelper.ErrorResponse("No se encontró la línea de requisición.", -2);
+                });
+        }
+
+        /// <summary>
+        /// Reemplaza las líneas dentro de la transacción del encabezado.
+        /// </summary>
+        private static void InvTranRequisiciones_Detalle_Reemplazar(
+            IDbConnection connection,
+            IDbTransaction transaction,
+            int CodRequisicion,
+            List<InvReqProduc> producLineas)
+        {
+            InvTranRequisiciones_Detalle_Eliminar(connection, transaction, CodRequisicion);
+            for (int indice = 0; indice < producLineas.Count; indice++)
             {
-                return DbHelper.ErrorResponse(
-                    result.Description
-                        ?? "Error al eliminar la l&iacute;nea de requisici&oacute;n.",
-                    result.Code.GetValueOrDefault(-1));
+                InvReqProduc item = producLineas[indice];
+
+                if (string.IsNullOrWhiteSpace(item.cod_producto)
+                    || item.cantidad <= 0)
+                {
+                    continue;
+                }
+
+                InvTranRequisiciones_Detalle_Insertar(
+                    connection,
+                    transaction,
+                    CodRequisicion,
+                    indice + 1,
+                    item);
+            }
+        }
+
+        /// <summary>
+        /// Valida la edición de una requisición existente y ejecuta el cambio en la misma transacción.
+        /// </summary>
+        private ErrorDto InvTranRequisiciones_Edicion_Ejecutar(
+            int codEmpresa,
+            int codRequisicion,
+            string usuario,
+            string? centroDestino,
+            Func<IDbConnection, IDbTransaction, ErrorDto> editar)
+        {
+            var resultado = DbHelper.WithConn(
+                InvTranRequisiciones_Portal_Crear(),
+                codEmpresa,
+                connection =>
+                {
+                    connection.Open();
+                    using var transaction = connection.BeginTransaction();
+                    var requisicion = connection.QueryFirstOrDefault<InvReqAutorizacionData>(
+                        """
+                        SELECT estado, RTRIM(cod_unidad) AS cod_unidad
+                        FROM pv_requisiciones WITH (UPDLOCK, HOLDLOCK)
+                        WHERE cod_requisicion = @CodRequisicion
+                        """,
+                        new { CodRequisicion = codRequisicion },
+                        transaction);
+
+                    if (requisicion?.estado != EstadoSolicitada)
+                    {
+                        return DbHelper.ErrorResponse("La requisición no existe o no está solicitada.", -2);
+                    }
+
+                    string? centroActual = requisicion.cod_unidad;
+                    if (!InvTranRequisiciones_Edicion_TieneRol(
+                            connection, transaction, usuario, centroActual))
+                    {
+                        return DbHelper.ErrorResponse(
+                            "Se requiere Rol Líder en el centro de costo de la requisición para editarla.", -2);
+                    }
+
+                    if (centroDestino is not null
+                        && !string.Equals(centroDestino, centroActual, StringComparison.Ordinal)
+                        && !InvTranRequisiciones_Edicion_TieneRol(
+                            connection, transaction, usuario, centroDestino))
+                    {
+                        return DbHelper.ErrorResponse(
+                            "Se requiere Rol Líder en el centro de costo de destino.", -2);
+                    }
+
+                    var respuesta = editar(connection, transaction);
+                    if (respuesta.Code == 0)
+                    {
+                        transaction.Commit();
+                    }
+
+                    return respuesta;
+                });
+
+            return resultado.Code == 0 && resultado.Result is not null
+                ? resultado.Result
+                : DbHelper.ErrorResponse(
+                    resultado.Description ?? "Error al editar la requisición.",
+                    resultado.Code.GetValueOrDefault(-1));
+        }
+
+        /// <summary>
+        /// Comprueba el Rol Líder para el usuario y el centro indicados durante el guardado.
+        /// </summary>
+        private static bool InvTranRequisiciones_Edicion_TieneRol(
+            IDbConnection connection,
+            IDbTransaction transaction,
+            string usuario,
+            string? centro)
+        {
+            if (string.IsNullOrWhiteSpace(usuario) || string.IsNullOrWhiteSpace(centro))
+            {
+                return false;
             }
 
-            return result.Result > 0
-                ? DbHelper.OkResponse(
-                    "L&iacute;nea de requisici&oacute;n eliminada correctamente.")
-                : DbHelper.ErrorResponse(
-                    "No se encontr&oacute; la l&iacute;nea de requisici&oacute;n.",
-                    -2);
+            return connection.ExecuteScalar<int?>(
+                """
+                SELECT TOP (1) 1
+                FROM CORE_UENS_USUARIOS_ROLES WITH (HOLDLOCK)
+                WHERE CORE_USUARIO = @Usuario
+                  AND COD_UNIDAD = @Centro
+                  AND ROL_LIDER = 1
+                """,
+                new { Usuario = usuario.Trim(), Centro = centro },
+                transaction) == 1;
         }
     }
 }
