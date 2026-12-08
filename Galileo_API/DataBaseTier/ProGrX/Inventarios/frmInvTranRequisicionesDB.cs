@@ -162,6 +162,10 @@ namespace Galileo.DataBaseTier
                 """
                 SELECT X.*,
                        RTRIM(C.cod_entsal) + ' - ' + C.descripcion AS causa,
+                       COALESCE(NULLIF(RTRIM(U.unidad_principal), ''), RTRIM(U.cod_unidad)) AS uen_codigo,
+                       RTRIM(COALESCE(P.descripcion, U.descripcion)) AS uen_nombre,
+                       NULLIF(RTRIM(U.cntx_unidad), '') AS unidad_negocio_codigo,
+                       NULLIF(RTRIM(U.cntx_centro_costo), '') AS centro_costo_codigo,
                        COALESCE(
                            NULLIF(RTRIM((SELECT TOP (1) N.descripcion
                                FROM CNTX_UNIDADES N WHERE N.cod_unidad = U.cntx_unidad)), ''),
@@ -185,6 +189,8 @@ namespace Galileo.DataBaseTier
                     ON X.cod_entsal = C.cod_entsal
                 LEFT JOIN CORE_UENS U
                     ON U.cod_unidad = X.cod_unidad
+                LEFT JOIN CORE_UENS P
+                    ON P.cod_unidad = U.unidad_principal
                 WHERE X.cod_requisicion = @CodRequisicion
                 """,
                 new TranRequisicionData(),

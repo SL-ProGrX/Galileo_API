@@ -22,6 +22,10 @@ namespace Galileo.Models.INV
         public bool puede_editar { get; set; }
         public string? unidad_negocio_nombre { get; set; }
         public string? centro_costo_nombre { get; set; }
+        public string? uen_codigo { get; set; }
+        public string? uen_nombre { get; set; }
+        public string? unidad_negocio_codigo { get; set; }
+        public string? centro_costo_codigo { get; set; }
     }
 
     public class TranRequisicionGuardarRequest : TranRequisicionData

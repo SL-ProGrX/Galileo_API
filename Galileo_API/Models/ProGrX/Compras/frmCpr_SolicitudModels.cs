@@ -116,6 +116,10 @@ namespace Galileo.Models.CPR
 
     public class CprUensLista
     {
+        public string? uen_codigo { get; set; }
+        public string? uen_nombre { get; set; }
+        public string? unidad_negocio_codigo { get; set; }
+        public string? centro_costo_codigo { get; set; }
         public string item { get; set; } = string.Empty;
         public string descripcion { get; set; } = string.Empty;
         public string? cntx_unidad { get; set; } = string.Empty;
