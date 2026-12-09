@@ -54,6 +54,11 @@ public sealed class CcCaTarjetasOperacionRequest : CcCaTarjetasReferenciaRequest
     [Range(1, int.MaxValue)] public int id_solicitud { get; set; }
 }
 
+public sealed class CcCaTarjetasBoletaRequest : CcCaTarjetasReferenciaRequest
+{
+    [Range(0, int.MaxValue)] public int id_solicitud { get; set; }
+}
+
 public sealed class CcCaTarjetasVencimientoRequest
 {
     [Required]
