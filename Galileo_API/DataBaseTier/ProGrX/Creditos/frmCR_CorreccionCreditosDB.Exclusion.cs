@@ -146,9 +146,11 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
 
             if (contexto.SysPlanPagos == 1)
             {
+                // EXEC no admite funciones como argumento: la fecha del servidor se resuelve antes, como en VB6.
                 conn.Execute(@"
+                    declare @Fecha datetime = dbo.MyGetdate();
                     exec spCrdPlanPagoAbonoEC @Operacion,'CRD011',@Usuario,'NC',
-                         @Documento,0,0,@Saldo,0,dbo.MyGetdate(),'',1;",
+                         @Documento,0,0,@Saldo,0,@Fecha,'',1;",
                     new
                     {
                         Operacion = request.operacion,

@@ -72,6 +72,14 @@ namespace Galileo_API.Controllers.ProGrX.Cajas
 
         [Authorize]
         [ValidateAntiForgeryToken]
+        [HttpPost("CajasTransacciones_Aplicar")]
+        public ErrorDto<CajasTransaccionAplicarResult> CajasTransacciones_Aplicar(int codEmpresa, [FromBody] CajasTransaccionAplicarParams param)
+        {
+            return _bl.CajasTransacciones_Aplicar(codEmpresa, param);
+        }
+
+        [Authorize]
+        [ValidateAntiForgeryToken]
         [HttpPost("CajasTransacciones_ServiciosDatos")]
         public ErrorDto<CajasServiciosDatosResult?> CajasTransacciones_ServiciosDatos(int codEmpresa, [FromBody] CajasServiciosDatosParams param)
         {

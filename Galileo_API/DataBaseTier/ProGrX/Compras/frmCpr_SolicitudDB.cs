@@ -713,10 +713,15 @@ WHERE P.CPR_ID = @Id;";
                             SELECT
                                 R.COD_UNIDAD item,
                                 U.DESCRIPCION,
+                                COALESCE(NULLIF(RTRIM(U.unidad_principal), ''), RTRIM(U.cod_unidad)) AS uen_codigo,
+                                RTRIM(COALESCE(P.descripcion, U.descripcion)) AS uen_nombre,
+                                NULLIF(RTRIM(U.cntx_unidad), '') AS unidad_negocio_codigo,
+                                NULLIF(RTRIM(U.cntx_centro_costo), '') AS centro_costo_codigo,
                                 (select TOP 1 DESCRIPCION from CNTX_UNIDADES WHERE COD_UNIDAD = U.CNTX_UNIDAD) AS CNTX_UNIDAD,
                                 (select TOP 1 DESCRIPCION from CNTX_CENTRO_COSTOS WHERE COD_CENTRO_COSTO = U.CNTX_CENTRO_COSTO) AS CNTX_CENTRO_COSTO
                             FROM CORE_UENS_USUARIOS_ROLES R
                             LEFT JOIN CORE_UENS U ON R.COD_UNIDAD = U.COD_UNIDAD
+                            LEFT JOIN CORE_UENS P ON P.cod_unidad = U.unidad_principal
                             WHERE R.CORE_USUARIO = @Usuario;";
 
                 return conn.Query<CprUensLista>(sql, new { Usuario = usuario }).ToList();

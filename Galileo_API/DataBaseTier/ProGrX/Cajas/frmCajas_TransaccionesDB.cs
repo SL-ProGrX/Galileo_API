@@ -5,16 +5,95 @@ using Galileo_API.Models.ProGrX.Cajas;
 
 namespace Galileo_API.DataBaseTier.ProGrX.Cajas
 {
-    public class FrmCajasTransaccionesDb
+    public partial class FrmCajasTransaccionesDb
     {
         private readonly PortalDB _portalDb;
         private readonly MCajas _mCajas;
+        private readonly MRecibos _mRecibos;
         private readonly string error = "Error";
+
+        private const string SqlServiciosDatos = "exec spCajas_ServiciosDatos @Recaudador = @Cod_Recaudador, @Servicio = @Cod_Servicio, @Monto = @Monto, @Caja = @Cod_Caja";
+
+        private const string SqlTransaccionInsertar = @"
+                insert into SIF_TRANSACCIONES(
+                  COD_TRANSACCION, TIPO_DOCUMENTO, REGISTRO_FECHA, REGISTRO_USUARIO,
+                  Cliente_IDENTIFICACION, CLIENTE_NOMBRE, cod_concepto, monto, estado,
+                  Referencia_01, Referencia_02, Referencia_03, cod_oficina,
+                  linea1, linea2, linea3, linea4, detalle, documento,
+                  cod_caja, cod_apertura, id_Sesion
+                )
+                values(
+                  @Cod_Transaccion, @Tipo_Documento, dbo.MyGetdate(), @Registro_Usuario,
+                  @Cliente_Identificacion, @Cliente_Nombre, @Cod_Concepto, @Monto, 'P',
+                  @Referencia_01, @Referencia_02, @Referencia_03, @Cod_Oficina,
+                  @Linea1, @Linea2, @Linea3, @Linea4, @Detalle, @Documento,
+                  @Cod_Caja, @Cod_Apertura, @Id_Sesion
+                )";
+
+        private const string SqlServiciosTransacInsertar = @"
+                insert into CAJAS_SERVICIOS_TRANSAC(
+                  Linea, Cod_Caja, Cod_Apertura, Cod_Recaudador, Cod_Servicio,
+                  Tipo_Documento, Cod_Transaccion, num_referencia,
+                  monto, comision, impuesto, neto, cod_divisa, Tipo_Cambio
+                )
+                values(
+                  (select isnull(max(Linea),0) + 1 from CAJAS_SERVICIOS_TRANSAC),
+                  @Cod_Caja, @Cod_Apertura, @Cod_Recaudador, @Cod_Servicio,
+                  @Tipo_Documento, @Cod_Transaccion, @Num_Referencia,
+                  @Monto, @Comision, @Impuesto, @Neto, @Cod_Divisa, @Tipo_Cambio
+                )";
+
+        private const string SqlDocsAsiento = @"exec spSIFDocsAsiento
+                @Tipo = @Tipo_Documento,
+                @Transaccion = @Cod_Transaccion,
+                @Monto = @Monto,
+                @Movimiento = @Movimiento,
+                @Divisa = @Cod_Divisa,
+                @TipoCambio = @Tipo_Cambio,
+                @Contabilidad = @Cod_Contabilidad,
+                @Unidad = @Cod_Unidad,
+                @CentroCosto = @Cod_Centro_Costo,
+                @Cuenta = @Ef_Cta,
+                @Referencia1 = @Referencia_01,
+                @Referencia2 = @Referencia_02,
+                @Referencia3 = @Referencia_03,
+                @DivisaRev = @Divisa_Rev,
+                @NoReversa = @No_Reversa";
+
+        private const string SqlDesglocePagosDocFinal = @"exec spCajas_DesglocePagosDocFinal
+                @Caja = @Cod_Caja,
+                @Apertura = @Cod_Apertura,
+                @Ticket = @Tiquete,
+                @Usuario = @Usuario,
+                @TipoDoc = @Tipo_Documento,
+                @NumDoc = @Cod_Transaccion,
+                @Unidad = @Cod_Unidad,
+                @Ref_01 = @Referencia_01,
+                @Ref_02 = @Referencia_02";
+
+        private const string SqlIntercambioRegistra = @"exec spCajas_IntercambioRegistra
+                @TipoDoc = @Tipo_Documento,
+                @NumDoc = @Cod_Transaccion,
+                @FormaPago = @Ef_Codigo,
+                @Monto = @Monto,
+                @Cuenta = @Ef_Cta,
+                @Unidad = @Cod_Unidad,
+                @Usuario = @Usuario";
+
+        private const string SqlValoresTransitoRegistra = @"exec spCajas_ValoresTransito_Registra
+                @TipoDoc = @Tipo_Documento,
+                @NumDoc = @Cod_Transaccion,
+                @Recaudador = @Cod_Recaudador,
+                @Servicio = @Cod_Servicio,
+                @Caja = @Cod_Caja,
+                @Apertura = @Cod_Apertura,
+                @Usuario = @Usuario";
 
         public FrmCajasTransaccionesDb(IConfiguration config)
         {
             _portalDb = new PortalDB(config);
             _mCajas = new MCajas(config);
+            _mRecibos = new MRecibos(config);
         }
 
         /// <summary>
@@ -158,7 +237,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
         /// <returns></returns>
         public ErrorDto<CajasServiciosDatosResult?> CajasTransacciones_ServiciosDatos(int codEmpresa, CajasServiciosDatosParams param)
         {
-            var query = "exec spCajas_ServiciosDatos @Recaudador = @Cod_Recaudador, @Servicio = @Cod_Servicio, @Monto = @Monto, @Caja = @Cod_Caja";
+            var query = SqlServiciosDatos;
             return DbHelper.ExecuteSingleQuery<CajasServiciosDatosResult>(_portalDb, codEmpresa, query, default, param);
         }
 
@@ -170,21 +249,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
         /// <returns></returns>
         public ErrorDto<bool> SifTransacciones_Insertar(int codEmpresa, SifTransaccionInsertParams param)
         {
-            var query = @"
-                insert into SIF_TRANSACCIONES(
-                  COD_TRANSACCION, TIPO_DOCUMENTO, REGISTRO_FECHA, REGISTRO_USUARIO,
-                  Cliente_IDENTIFICACION, CLIENTE_NOMBRE, cod_concepto, monto, estado,
-                  Referencia_01, Referencia_02, Referencia_03, cod_oficina,
-                  linea1, linea2, linea3, linea4, detalle, documento,
-                  cod_caja, cod_apertura, id_Sesion
-                )
-                values(
-                  @Cod_Transaccion, @Tipo_Documento, dbo.MyGetdate(), @Registro_Usuario,
-                  @Cliente_Identificacion, @Cliente_Nombre, @Cod_Concepto, @Monto, 'P',
-                  @Referencia_01, @Referencia_02, @Referencia_03, @Cod_Oficina,
-                  @Linea1, @Linea2, @Linea3, @Linea4, @Detalle, @Documento,
-                  @Cod_Caja, @Cod_Apertura, @Id_Sesion
-                )";
+            var query = SqlTransaccionInsertar;
             var result = DbHelper.ExecuteNonQuery(_portalDb, codEmpresa, query, param);
             return result.Code == 0
                  ? DbHelper.CreateOkResponse(true)
@@ -199,18 +264,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
         /// <returns></returns>
         public ErrorDto<bool> CajasServiciosTransac_Insertar(int codEmpresa, CajasServiciosTransacInsertParams param)
         {
-            var query = @"
-                insert into CAJAS_SERVICIOS_TRANSAC(
-                  Linea, Cod_Caja, Cod_Apertura, Cod_Recaudador, Cod_Servicio,
-                  Tipo_Documento, Cod_Transaccion, num_referencia,
-                  monto, comision, impuesto, neto, cod_divisa, Tipo_Cambio
-                )
-                values(
-                  (select isnull(max(Linea),0) + 1 from CAJAS_SERVICIOS_TRANSAC),
-                  @Cod_Caja, @Cod_Apertura, @Cod_Recaudador, @Cod_Servicio,
-                  @Tipo_Documento, @Cod_Transaccion, @Num_Referencia,
-                  @Monto, @Comision, @Impuesto, @Neto, @Cod_Divisa, @Tipo_Cambio
-                )";
+            var query = SqlServiciosTransacInsertar;
             var result = DbHelper.ExecuteNonQuery(_portalDb, codEmpresa, query, param);
             return result.Code == 0
                  ? DbHelper.CreateOkResponse(true)
@@ -230,22 +284,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
             decimal tipoCambioAplicado = Tipo_Cambio_Apl(param.Tipo_Cambio.Value);
             decimal montoConvertido = (param.Mnt_Bruto ?? 0m) * tipoCambioAplicado;
 
-            var query = @"exec spSIFDocsAsiento
-                @Tipo = @Tipo_Documento,
-                @Transaccion = @Cod_Transaccion,
-                @Monto = @Monto,
-                @Movimiento = @Movimiento,
-                @Divisa = @Cod_Divisa,
-                @TipoCambio = @Tipo_Cambio,
-                @Contabilidad = @Cod_Contabilidad,
-                @Unidad = @Cod_Unidad,
-                @CentroCosto = @Cod_Centro_Costo,
-                @Cuenta = @Ef_Cta,
-                @Referencia1 = @Referencia_01,
-                @Referencia2 = @Referencia_02,
-                @Referencia3 = @Referencia_03,
-                @DivisaRev = @Divisa_Rev,
-                @NoReversa = @No_Reversa";
+            var query = SqlDocsAsiento;
 
             var parameters = new
             {
@@ -283,16 +322,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
         /// <returns></returns>
         public ErrorDto<bool> CajasDesglocePagosDocFinal_Ejecutar(int codEmpresa, CajasDesglocePagosDocFinalParams param)
         {
-            var query = @"exec spCajas_DesglocePagosDocFinal
-                @Caja = @Cod_Caja,
-                @Apertura = @Cod_Apertura,
-                @Ticket = @Tiquete,
-                @Usuario = @Usuario,
-                @TipoDoc = @Tipo_Documento,
-                @NumDoc = @Cod_Transaccion,
-                @Unidad = @Cod_Unidad,
-                @Ref_01 = @Referencia_01,
-                @Ref_02 = @Referencia_02";
+            var query = SqlDesglocePagosDocFinal;
             var result = DbHelper.ExecuteNonQuery(_portalDb, codEmpresa, query, param);
             return result.Code == 0
                  ? DbHelper.CreateOkResponse(true)
@@ -307,14 +337,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
         /// <returns></returns>
         public ErrorDto<bool> CajasIntercambioRegistra(int codEmpresa, CajasIntercambioRegistraParams param)
         {
-            var query = @"exec spCajas_IntercambioRegistra
-                @TipoDoc = @Tipo_Documento,
-                @NumDoc = @Cod_Transaccion,
-                @FormaPago = @Ef_Codigo,
-                @Monto = @Monto,
-                @Cuenta = @Ef_Cta,
-                @Unidad = @Cod_Unidad,
-                @Usuario = @Usuario";
+            var query = SqlIntercambioRegistra;
             var result = DbHelper.ExecuteNonQuery(_portalDb, codEmpresa, query, param);
             return result.Code == 0
                  ? DbHelper.CreateOkResponse(true)
@@ -329,14 +352,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
         /// <returns></returns>
         public ErrorDto<bool> CajasValoresTransitoRegistra(int codEmpresa, CajasValoresTransitoRegistraParams param)
         {
-            var query = @"exec spCajas_ValoresTransito_Registra
-                @TipoDoc = @Tipo_Documento,
-                @NumDoc = @Cod_Transaccion,
-                @Recaudador = @Cod_Recaudador,
-                @Servicio = @Cod_Servicio,
-                @Caja = @Cod_Caja,
-                @Apertura = @Cod_Apertura,
-                @Usuario = @Usuario";
+            var query = SqlValoresTransitoRegistra;
             var result = DbHelper.ExecuteNonQuery(_portalDb, codEmpresa, query, param);
             return result.Code == 0
                  ? DbHelper.CreateOkResponse(true)

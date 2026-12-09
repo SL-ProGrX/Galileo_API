@@ -52,8 +52,8 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                             Getdate(),
                             convert(
                                 datetime,
-                                substring(convert(varchar(6), R.prideduc), 1, 4) + '/' +
-                                substring(convert(varchar(6), R.prideduc), 5, 2) + '/28'
+                                substring(convert(varchar(6), convert(int, R.prideduc)), 1, 4) + '/' +
+                                substring(convert(varchar(6), convert(int, R.prideduc)), 5, 2) + '/28'
                             )
                         ),
                     0) as plazo_faltante
