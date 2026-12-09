@@ -251,7 +251,7 @@ public sealed class FrmCcCaTarjetasVinculaDB
 
     /// <summary>Genera la boleta mediante el motor existente y parámetros del RDL suministrado.</summary>
     public ErrorDto<string> CC_CA_Tarjetas_Vincula_Boleta_Obtener(
-        int codEmpresa, string usuario, CcCaTarjetasOperacionRequest request)
+        int codEmpresa, string usuario, CcCaTarjetasBoletaRequest request)
     {
         try
         {
