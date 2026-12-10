@@ -58,6 +58,24 @@ namespace Galileo.Controllers
                 request));
         }
 
+        [HttpPost("GuardarInicial")]
+        [ValidateAntiForgeryToken]
+        public ActionResult<ErrorDto> GuardarInicial([FromBody] PreferenciasVisualesDto request)
+        {
+            if (!EsAplicacionGalileo())
+            {
+                return Forbid();
+            }
+
+            var userId = ObtenerUserId();
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+
+            return Ok(new PreferenciasVisualesBL(_config).GuardarInicial(userId.Value, request));
+        }
+
         private bool EsAplicacionGalileo()
         {
             return string.Equals(

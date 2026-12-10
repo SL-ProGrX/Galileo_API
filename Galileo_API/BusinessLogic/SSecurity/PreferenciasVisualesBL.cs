@@ -67,6 +67,16 @@ namespace Galileo.BusinessLogic
             int userId,
             PreferenciasVisualesDto request)
         {
+            return Validar(userId, request) ?? _db.Guardar(userId, request);
+        }
+
+        public ErrorDto GuardarInicial(int userId, PreferenciasVisualesDto request)
+        {
+            return Validar(userId, request) ?? _db.GuardarInicial(userId, request);
+        }
+
+        private static ErrorDto? Validar(int userId, PreferenciasVisualesDto request)
+        {
             if (userId <= 0 || request is null)
             {
                 return new ErrorDto
@@ -90,7 +100,7 @@ namespace Galileo.BusinessLogic
                 };
             }
 
-            return _db.Guardar(userId, request);
+            return null;
         }
     }
 }

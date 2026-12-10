@@ -35,7 +35,7 @@ namespace Galileo.DataBaseTier
                     "spSEG_W_GalileoPreferenciasVisuales_Obtener",
                     new { UserId = userId },
                     commandType: CommandType.StoredProcedure
-                ) ?? new PreferenciasVisualesDto();
+                );
 
                 response.Code = 0;
                 response.Description = "Ok";
@@ -46,6 +46,40 @@ namespace Galileo.DataBaseTier
                 response.Code = -1;
                 response.Description = ex.Message;
                 return response;
+            }
+        }
+
+        public ErrorDto GuardarInicial(int userId, PreferenciasVisualesDto preferencias)
+        {
+            try
+            {
+                using var connection = new SqlConnection(
+                    _config.GetConnectionString("DefaultConnString"));
+
+                var inserted = connection.QuerySingle<int>(
+                    "spSEG_W_GalileoPreferenciasVisuales_GuardarInicial",
+                    new
+                    {
+                        UserId = userId,
+                        preferencias.Preset,
+                        preferencias.Primary,
+                        preferencias.SurfaceLight,
+                        preferencias.SurfaceDark,
+                        preferencias.DarkTheme,
+                        preferencias.MenuMode,
+                        preferencias.FontSize,
+                    },
+                    commandType: CommandType.StoredProcedure);
+
+                return new ErrorDto
+                {
+                    Code = inserted == 1 ? 0 : 1,
+                    Description = inserted == 1 ? "Ok" : "El usuario ya tiene preferencias guardadas.",
+                };
+            }
+            catch (Exception ex)
+            {
+                return new ErrorDto { Code = -1, Description = ex.Message };
             }
         }
 
