@@ -85,6 +85,9 @@
         public string tipo_acta { get; set; } = "Estudio Crédito";
         public string tipo_detalle { get; set; } = "RES";
         public string acta { get; set; } = string.Empty;
+        public string sesion_id { get; set; } = string.Empty;
+        public int? id_comite { get; set; }
+        public string comite_desc { get; set; } = string.Empty;
         public DateTime? acta_fecha { get; set; }
         public List<CrConsultaDetalleResolucionDto> lista { get; set; } = new();
     }
@@ -92,6 +95,9 @@
     public class CrConsultaDetalleResolucionDto
     {
         public string acta { get; set; } = string.Empty;
+        public string? sesion_id { get; set; }
+        public int? id_comite { get; set; }
+        public string? comite_desc { get; set; }
         public string acta_estado { get; set; } = string.Empty;
         public string acta_notas { get; set; } = string.Empty;
         public DateTime? acta_fecha { get; set; }

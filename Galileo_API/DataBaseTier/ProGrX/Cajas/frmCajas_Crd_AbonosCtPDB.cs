@@ -436,7 +436,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
                 mensaje = "Factura Electrónica --> Emitida!";
             }
 
-            DbHelper.ExecuteNonQuery(
+            var emision = DbHelper.ExecuteNonQuery(
                 _portalDb,
                 CodEmpresa,
                 @"exec spCajas_Credito_TE @tipoDoc, @numdoc, @tipo",
@@ -448,7 +448,11 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
                 }
             );
 
-            return mensaje;
+            // El abono ya está aplicado: se informa el fallo sin anularlo.
+            // El frontend separa mensaje y documento con '?', por eso se elimina del detalle.
+            return emision.Code == 0
+                ? mensaje
+                : $"Comprobante electrónico NO emitido: {emision.Description?.Replace('?', ' ')}";
         }
 
         private string ProcesarRecibo(int CodEmpresa, CajasCrdAbonosCtPRegistrarAbonoRequest req, string documentoElectronico, string vNumDoc)

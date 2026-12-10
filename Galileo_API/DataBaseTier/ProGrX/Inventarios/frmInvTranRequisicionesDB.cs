@@ -109,10 +109,10 @@ namespace Galileo.DataBaseTier
                 """
                 INSERT INTO pv_requi_detalle
                     (linea, cod_requisicion, cod_producto, cantidad, despacho,
-                     cod_bodega)
+                     cod_bodega, costo)
                 VALUES
                     (@Linea, @CodRequisicion, @CodProducto, @Cantidad, 0,
-                     @CodBodega)
+                     @CodBodega, @Costo)
                 """,
                 new
                 {
@@ -120,7 +120,8 @@ namespace Galileo.DataBaseTier
                     CodRequisicion = codRequisicion,
                     CodProducto = item.cod_producto.Trim(),
                     Cantidad = item.cantidad,
-                    CodBodega = InvTranRequisiciones_Texto_Opcional(item.cod_bodega)
+                    CodBodega = InvTranRequisiciones_Texto_Opcional(item.cod_bodega),
+                    Costo = item.costo
                 },
                 transaction);
         }
@@ -140,10 +141,12 @@ namespace Galileo.DataBaseTier
         /// </summary>
         /// <param name="CodEmpresa">Código de empresa.</param>
         /// <param name="CodRequisicion">Código de requisición.</param>
+        /// <param name="usuario">Usuario autenticado para consultar el permiso de edición.</param>
         /// <returns>Encabezado encontrado.</returns>
         public ErrorDto<TranRequisicionData> InvTranRequisicion_Obtener(
             int CodEmpresa,
-            int CodRequisicion)
+            int CodRequisicion,
+            string? usuario = null)
         {
             if (CodRequisicion <= 0)
             {
@@ -158,14 +161,40 @@ namespace Galileo.DataBaseTier
                 CodEmpresa,
                 """
                 SELECT X.*,
-                       RTRIM(C.cod_entsal) + ' - ' + C.descripcion AS causa
+                       RTRIM(C.cod_entsal) + ' - ' + C.descripcion AS causa,
+                       COALESCE(NULLIF(RTRIM(U.unidad_principal), ''), RTRIM(U.cod_unidad)) AS uen_codigo,
+                       RTRIM(COALESCE(P.descripcion, U.descripcion)) AS uen_nombre,
+                       NULLIF(RTRIM(U.cntx_unidad), '') AS unidad_negocio_codigo,
+                       NULLIF(RTRIM(U.cntx_centro_costo), '') AS centro_costo_codigo,
+                       COALESCE(
+                           NULLIF(RTRIM((SELECT TOP (1) N.descripcion
+                               FROM CNTX_UNIDADES N WHERE N.cod_unidad = U.cntx_unidad)), ''),
+                           NULLIF(RTRIM(U.cntx_unidad), '')
+                       ) AS unidad_negocio_nombre,
+                       COALESCE(
+                           NULLIF(RTRIM((SELECT TOP (1) CC.descripcion
+                               FROM CNTX_CENTRO_COSTOS CC WHERE CC.cod_centro_costo = U.cntx_centro_costo)), ''),
+                           NULLIF(RTRIM(U.cntx_centro_costo), '')
+                       ) AS centro_costo_nombre,
+                       CAST(CASE WHEN X.estado = 'S' AND EXISTS (
+                           SELECT 1
+                           FROM CORE_UENS_USUARIOS_ROLES R
+                           WHERE R.CORE_USUARIO = @Usuario
+                             AND R.COD_UNIDAD = X.cod_unidad
+                             AND R.ROL_LIDER = 1
+                             AND NULLIF(RTRIM(X.cod_unidad), '') IS NOT NULL
+                       ) THEN 1 ELSE 0 END AS bit) AS puede_editar
                 FROM pv_requisiciones X
                 INNER JOIN pv_entrada_salida C
                     ON X.cod_entsal = C.cod_entsal
+                LEFT JOIN CORE_UENS U
+                    ON U.cod_unidad = X.cod_unidad
+                LEFT JOIN CORE_UENS P
+                    ON P.cod_unidad = U.unidad_principal
                 WHERE X.cod_requisicion = @CodRequisicion
                 """,
                 new TranRequisicionData(),
-                new { CodRequisicion });
+                new { CodRequisicion, Usuario = usuario?.Trim() });
 
             if (result.Code != 0)
             {
@@ -183,7 +212,7 @@ namespace Galileo.DataBaseTier
         }
 
         /// <summary>
-        /// Obtiene el detalle con el costo regular del producto.
+        /// Obtiene el detalle con el costo guardado en la línea o, si no tiene, el regular.
         /// </summary>
         /// <param name="CodEmpresa">Código de empresa.</param>
         /// <param name="CodRequisicion">Código de requisición.</param>
@@ -208,9 +237,9 @@ namespace Galileo.DataBaseTier
                        D.cod_producto,
                        P.descripcion,
                        D.cantidad,
-                       P.costo_regular AS costo,
+                       ISNULL(D.costo, P.costo_regular) AS costo,
                        P.costo_regular AS costo_registrado,
-                       D.cantidad * P.costo_regular AS total,
+                       D.cantidad * ISNULL(D.costo, P.costo_regular) AS total,
                        ISNULL(D.despacho, 0) AS despacho,
                        RTRIM(ISNULL(D.cod_bodega, '')) AS cod_bodega,
                        ISNULL(B.descripcion, '') AS bodega

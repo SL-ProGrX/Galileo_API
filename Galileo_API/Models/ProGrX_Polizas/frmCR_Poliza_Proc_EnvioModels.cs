@@ -77,7 +77,6 @@
             public const string MontoAsegurado = "Monto Asegurado";
             public const string FechaEmision = "Fecha Emisión";
             public const string NumRetencionPoliza = "# RETENCION POLIZA";
-            public const string PolRetencion = "Pol.Retención";
             public const string CodLineaCredito = "COD LINEA CREDITO";
             public const string CuotaRetencion = "CUOTA RETENCION";
             public const string EstadoRetencion = "ESTADO RETENCION";

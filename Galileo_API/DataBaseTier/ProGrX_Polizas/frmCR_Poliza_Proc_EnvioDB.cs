@@ -12,6 +12,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
         private const int CommandTimeoutSeconds = 360;
 
         private const string CampoPolOperacion = "POL_OPERACION";
+        private const string CampoNumRetencion = "NUM_RETENCION";
 
         private readonly PortalDB _portalDb;
 
@@ -159,15 +160,18 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
 
 
         /// <summary>
-        /// VB6 muestra ID_SOLICITUD en dos columnas de Vida (Referencia y Pol Operación).
-        /// La grilla exige un campo por columna, por eso se duplica el valor con otra llave.
+        /// Vida muestra ID_SOLICITUD en Referencia y Pol Operación (VB6) y en # RETENCION POLIZA (SL-431).
+        /// La grilla exige un campo por columna, por eso se duplica el valor con otras llaves.
         /// </summary>
         private static void AgregarPolOperacion(List<Dictionary<string, object?>> rows)
         {
             foreach (var row in rows)
             {
-                if (row.TryGetValue("ID_SOLICITUD", out var operacion))
-                    row[CampoPolOperacion] = operacion;
+                if (!row.TryGetValue("ID_SOLICITUD", out var operacion))
+                    continue;
+
+                row[CampoPolOperacion] = operacion;
+                row[CampoNumRetencion] = operacion;
             }
         }
 
@@ -274,14 +278,12 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             Col("VINCULADAS",        GridConstants.Titles.CrdOps,       2000, GridConstants.Align.Center),
                 };
 
-            // Equipo médico no muestra Pol.Retención; vehículo sí.
-            static IEnumerable<GridColumnDto> PolizaBase(bool esCredito, bool incluyeCodigoRetencion)
-            {
-                yield return Col("COD_POLIZA", "Pol.Código", 1100, GridConstants.Align.Center);
-                yield return ColumnaRetencionPoliza("ID_SOLICITUD", esCredito);
-                if (incluyeCodigoRetencion)
-                    yield return Col("CODIGO", GridConstants.Titles.PolRetencion, 1100, GridConstants.Align.Center);
-            }
+            static IEnumerable<GridColumnDto> PolizaBase(bool esCredito)
+                => new[]
+                {
+            Col("COD_POLIZA", "Pol.Código", 1100, GridConstants.Align.Center),
+            ColumnaRetencionPoliza("ID_SOLICITUD", esCredito),
+                };
 
             // Vehículo: PREN vs PVEH (parámetro mata el copy/paste)
             static IEnumerable<GridColumnDto> Vehiculo(bool incluyeMotorYChasis)
@@ -359,7 +361,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             Col("Nombre_Completo", GridConstants.Titles.NombreCompleto, 4000),
 
             CrdCodigo(GridConstants.Titles.CodLineaCredito),
-            ColumnaRetencionPoliza(CampoPolOperacion, esCredito),
+            Col(CampoPolOperacion, "Pol Operación", 2000, GridConstants.Align.Center),
             CrdMonto(),
             CrdSaldo(),
                 }
@@ -367,7 +369,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 .Concat(new[]
                 {
             Col("cod_poliza", "Pol.Código", 1500, GridConstants.Align.Center),
-            Col("Codigo", GridConstants.Titles.PolRetencion, 1500, GridConstants.Align.Center),
+            ColumnaRetencionPoliza(CampoNumRetencion, esCredito),
                 })
                 .Concat(ColumnasRetencionSinOrigen())
                 .Concat(ColumnasPolizaExterna());
@@ -467,7 +469,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                     .Concat(MontoYMovimiento())
                     .Append(CrdCodigo(GridConstants.Titles.CodLineaCredito))
                     .Append(Col("CREDITO_OPERACION", "# OP CREDITO", 2000, GridConstants.Align.Center))
-                    .Concat(PolizaBase(esCredito, esVehiculo))
+                    .Concat(PolizaBase(esCredito))
                     .Concat(ColumnasRetencionSinOrigen())
                     .Append(CrdMonto())
                     .Append(CrdSaldo())

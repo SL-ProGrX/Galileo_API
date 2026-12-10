@@ -412,7 +412,7 @@ namespace Galileo.DataBaseTier
         }
 
         // Nuevo metodo extra�do para obtener los miembros de configuraci�n
-        private static List<AfGrupoMiembroDto> ObtenerMiembrosConfiguracion(SqlConnection connection, int CodGrupo)
+        private static List<AfGrupoMiembroDto> ObtenerMiembrosConfiguracion(SqlConnection connection, string CodGrupo)
         {
             var query = @"
         SELECT 
@@ -436,7 +436,7 @@ namespace Galileo.DataBaseTier
         /// <param name="CodEmpresa"></param>
         /// <param name="CodGrupo"></param>
         /// <returns></returns>
-        public ErrorDto<List<AfGrupoMiembroDto>> AF_Configuracion_Miembros_Obtener(int CodEmpresa, int CodGrupo)
+        public ErrorDto<List<AfGrupoMiembroDto>> AF_Configuracion_Miembros_Obtener(int CodEmpresa, string CodGrupo)
         {
             string stringConn = new PortalDB(_config).ObtenerDbConnStringEmpresa(CodEmpresa);
             var response = new ErrorDto<List<AfGrupoMiembroDto>>
@@ -811,36 +811,35 @@ namespace Galileo.DataBaseTier
             {
                 using var connection = new SqlConnection(conn);
 
-                var existe = connection.ExecuteScalar<int>(
-                    @"SELECT COUNT(*) FROM afi_grpusers WHERE cod_grupo = @cod_grupo AND usuario = @usuario",
-                    new { cod_grupo, miembro.usuario });
-
-                if (existe == 0)
+                // El cliente envía usuario con valor cuando el miembro ya está marcado (se excluye)
+                if (!string.IsNullOrWhiteSpace(miembro.usuario))
                 {
-                    var otroGrupo = connection.ExecuteScalar<int>(
-                        @"SELECT COUNT(*) FROM afi_grpusers WHERE cod_grupo <> @cod_grupo AND usuario = @usuario",
+                    connection.Execute(
+                        @"DELETE FROM afi_grpusers WHERE cod_grupo = @cod_grupo AND usuario = @usuario;",
                         new { cod_grupo, usuario = miembro.nombre });
+                    return response;
+                }
 
-                    if (otroGrupo > 0)
-                    {
-                        // Igual que VB6 (lswMiembros_ItemCheck): un usuario solo puede pertenecer a un grupo
-                        return DbHelper.ErrorResponse(
-                            "El Usuario ya ha sido asignado a otro grupo, proceda a excluirlo primero del otro grupo antes de agregarlo a este",
-                            -1);
-                    }
-
-                    connection.Execute(@"INSERT INTO afi_grpusers (cod_grupo, usuario)
-                                    VALUES (@cod_grupo, @usuario);",
+                // Igual que VB6 (lswMiembros_ItemCheck): un usuario solo puede pertenecer a un grupo
+                var otroGrupo = connection.QueryFirstOrDefault<string>(
+                    @"SELECT TOP 1 RTRIM(ISNULL(G.descripcion, A.cod_grupo))
+                      FROM afi_grpusers A
+                      LEFT JOIN AFI_Grupos G ON G.cod_grupo = A.cod_grupo
+                      WHERE A.cod_grupo <> @cod_grupo AND A.usuario = @usuario;",
                     new { cod_grupo, usuario = miembro.nombre });
 
-                }
-                if (existe > 0)
+                if (otroGrupo != null)
                 {
-                    connection.Execute(@"
-                        DELETE FROM afi_grpusers WHERE cod_grupo = @cod_grupo AND usuario = @usuario;",
-                        new { cod_grupo, usuario = miembro.nombre });
+                    return DbHelper.ErrorResponse(
+                        $"El usuario {miembro.nombre} ya está asignado al grupo \"{otroGrupo}\". Exclúyalo de ese grupo antes de agregarlo a este.",
+                        -1);
                 }
 
+                // Si la lista del cliente está desactualizada, no se duplica la asignación
+                connection.Execute(
+                    @"IF NOT EXISTS (SELECT 1 FROM afi_grpusers WHERE cod_grupo = @cod_grupo AND usuario = @usuario)
+                          INSERT INTO afi_grpusers (cod_grupo, usuario) VALUES (@cod_grupo, @usuario);",
+                    new { cod_grupo, usuario = miembro.nombre });
             }
             catch (Exception ex)
             {

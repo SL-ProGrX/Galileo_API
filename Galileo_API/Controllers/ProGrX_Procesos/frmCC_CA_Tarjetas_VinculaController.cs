@@ -120,7 +120,7 @@ namespace Galileo_API.Controllers.ProGrX_Procesos
         [ValidateAntiForgeryToken]
         public ActionResult<ErrorDto<string>> CC_CA_Tarjetas_Vincula_Boleta_Obtener(
             [FromQuery] int codEmpresa,
-            [FromBody] CcCaTarjetasOperacionRequest request)
+            [FromBody] CcCaTarjetasBoletaRequest request)
         {
             var usuario = CC_CA_Tarjetas_Vincula_Usuario_Obtener();
             if (usuario is null)

@@ -51,6 +51,11 @@ namespace Galileo_API.BusinessLogic.ProGrX.Cajas
             return _db.CajasTransacciones_Validacion(codEmpresa, param);
         }
 
+        public ErrorDto<CajasTransaccionAplicarResult> CajasTransacciones_Aplicar(int codEmpresa, CajasTransaccionAplicarParams param)
+        {
+            return _db.CajasTransacciones_Aplicar(codEmpresa, param);
+        }
+
         public ErrorDto<CajasServiciosDatosResult?> CajasTransacciones_ServiciosDatos(int codEmpresa, CajasServiciosDatosParams param)
         {
             return _db.CajasTransacciones_ServiciosDatos(codEmpresa, param);

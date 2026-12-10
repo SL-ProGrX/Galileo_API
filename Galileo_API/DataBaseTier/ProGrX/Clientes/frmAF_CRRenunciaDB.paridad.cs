@@ -50,7 +50,7 @@ public partial class FrmAFCrenunciaDB
             (Numero("cod_profesion") == 0, "Profesión no válida."),
             (Texto("EstadoLaboral") == "", "No se especificó el estado laboral."),
             (Numero("NIVEL_ACADEMICO") == 0, "No se especificó el nivel académico."),
-            (Numero("ACTIVIDADES") == 0, "No se especificó la actividad de cumplimiento."),
+            (Numero("Ind_Apnfd") == 1 && Numero("ACTIVIDADES") == 0, "No se especificó la actividad de cumplimiento."),
             (ase && Texto("cod_departamento") + Texto("UP") == "", "No se especificó departamento o unidad programática."),
             (Texto("COD_CARGO") == "", "Debe indicar el puesto que desempeña."),
             (Numero("beneficiarios_validos") == 0 && Numero("I_BENEFICIARIOS") == 1, "Los beneficiarios están incompletos."),

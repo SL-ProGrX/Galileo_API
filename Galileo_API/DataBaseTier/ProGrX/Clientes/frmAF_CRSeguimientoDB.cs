@@ -13,8 +13,8 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
         private const string SpMotivosRegistra = "spAFI_CR_Motivos_Registra";
         private const string SpRenunciaCambioEstado = "spAFI_Renuncia_CambioEstado";
 
-        private const string SqlSeguimientoConsulta = @"
-                    SELECT
+        private const string SqlSeguimientoBase = @"
+                    SELECT DISTINCT
                         '' AS Btn,
                         R.cod_renuncia AS CodRenuncia,
                         R.Estado_Desc AS EstadoDesc,
@@ -31,7 +31,8 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
                         ISNULL(RTRIM(CONVERT(VARCHAR(30), S.UP)), '') AS UnidadProgramatica,
                         ISNULL(RTRIM(UPR.DESCRIPCION), '') AS UnidadProgramaticaDesc,
                         ISNULL(RTRIM(CONVERT(VARCHAR(30), S.UT)), '') AS UnidadTrabajo,
-                        ISNULL(RTRIM(UTR.UT_DESCRIPCION), '') AS UnidadTrabajoDesc
+                        ISNULL(RTRIM(UTR.UT_DESCRIPCION), '') AS UnidadTrabajoDesc,
+                        ISNULL(ZON.Zona, '') AS Zona
                     FROM dbo.vAFI_Renuncias R
                     LEFT JOIN dbo.socios S
                         ON S.cedula = R.cedula
@@ -39,6 +40,14 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
                         ON S.UP = UPR.CODIGO
                     LEFT JOIN dbo.UTRABAJO UTR
                         ON S.UT = UTR.UT_CODIGO
+                    OUTER APPLY (
+                        SELECT TOP 1 RTRIM(ZA.COD_ZONA) + ' - ' + RTRIM(ZA.DESCRIPCION) AS Zona
+                        FROM dbo.AFI_ZONAS_UP ZR
+                        INNER JOIN dbo.AFI_ZONAS ZA
+                            ON ZA.COD_ZONA = ZR.COD_ZONA
+                        WHERE ZR.CODIGO = R.UP
+                        ORDER BY CASE WHEN ZA.COD_ZONA = @Zona THEN 0 ELSE 1 END, ZA.COD_ZONA
+                    ) ZON
                     WHERE R.Cod_Renuncia BETWEEN @RenunciaIni AND @RenunciaFin
                       AND (@Estado = '' OR R.Estado = @Estado)
                       AND (@TipoChar = '' OR R.Tipo = @TipoChar)
@@ -49,7 +58,13 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
                       AND (@IdCausa = 0 OR R.Id_Causa = @IdCausa)
                       AND (@IdInstitucion = 0 OR R.cod_Institucion = @IdInstitucion)
                       AND (@Provincia = '' OR @Provincia = '0' OR R.Provincia = @Provincia)
-                      AND (@Zona = '' OR @Zona = '0' OR dbo.fxAfi_Zonas_Aplica(@Zona, @UsuarioActual, R.cod_Institucion, R.UP) = 1)
+                      AND EXISTS (SELECT 1
+                                  FROM dbo.AFI_ZONAS_USERS ZU
+                                  INNER JOIN dbo.AFI_ZONAS_UP ZUP
+                                      ON ZUP.COD_ZONA = ZU.COD_ZONA
+                                  WHERE ZU.USUARIO = @UsuarioActual
+                                    AND ZUP.CODIGO = R.UP
+                                    AND (@Zona = '' OR @Zona = '0' OR ZU.COD_ZONA = @Zona))
                       AND (@TipoFecha = '' OR
                           (@TipoFecha = 'Registro' AND R.registro_Fecha BETWEEN @FIni AND @FFin) OR
                           (@TipoFecha = 'Vencimiento' AND R.Vencimiento BETWEEN @FIni AND @FFin) OR
@@ -59,8 +74,52 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
                       AND (@AplicarChecks = 0 OR @Volver IS NULL OR R.Volver = @Volver)
                       AND (@AplicarChecks = 0 OR @AumentoTasas IS NULL OR R.Aumenta_Puntos = @AumentoTasas)
                       AND (@UPTodas = 1 OR RTRIM(CONVERT(VARCHAR(30), S.UP)) IN @UnidadesProgramaticas)
-                      AND (@UTTodas = 1 OR RTRIM(CONVERT(VARCHAR(30), S.UT)) IN @UnidadesTrabajo)
-                    ORDER BY R.cod_renuncia;";
+                      AND (@UTTodas = 1 OR RTRIM(CONVERT(VARCHAR(30), S.UT)) IN @UnidadesTrabajo)";
+
+        // DISTINCT: vAFI_Renuncias repite la renuncia por cada zona asignada al usuario del ejecutivo.
+        private const string SqlSeguimientoFiltrado = @"
+                    FROM (" + SqlSeguimientoBase + @") Q
+                    WHERE @Filtro = ''
+                       OR CONVERT(VARCHAR(20), Q.CodRenuncia) LIKE @Filtro
+                       OR Q.EstadoDesc LIKE @Filtro
+                       OR Q.Cedula LIKE @Filtro
+                       OR Q.Nombre LIKE @Filtro
+                       OR Q.Zona LIKE @Filtro
+                       OR Q.UnidadProgramatica + ' - ' + Q.UnidadProgramaticaDesc LIKE @Filtro
+                       OR Q.UnidadTrabajo + ' - ' + Q.UnidadTrabajoDesc LIKE @Filtro
+                       OR Q.TipoRenuncia LIKE @Filtro
+                       OR Q.CausaDesc LIKE @Filtro
+                       OR Q.EjecutivoDesc LIKE @Filtro
+                       OR Q.RegistroUser LIKE @Filtro
+                       OR Q.ResueltoUser LIKE @Filtro";
+
+        private const string SqlSeguimientoTotal = "SELECT COUNT(1)" + SqlSeguimientoFiltrado;
+
+        private const string SqlSeguimientoLista = "SELECT Q.*" + SqlSeguimientoFiltrado;
+
+        private const string SqlSeguimientoPagina = @"
+                    OFFSET @Offset ROWS
+                    FETCH NEXT @Fetch ROWS ONLY";
+
+        // Lista blanca de columnas ordenables (campo de la tabla -> columna de la consulta).
+        private static readonly Dictionary<string, string> ColumnasOrden = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["codRenuncia"] = "Q.CodRenuncia",
+            ["estadoDesc"] = "Q.EstadoDesc",
+            ["cedula"] = "Q.Cedula",
+            ["nombre"] = "Q.Nombre",
+            ["zona"] = "Q.Zona",
+            ["unidadProgramatica"] = "Q.UnidadProgramatica",
+            ["unidadTrabajo"] = "Q.UnidadTrabajo",
+            ["tipoRenuncia"] = "Q.TipoRenuncia",
+            ["vencimiento"] = "Q.Vencimiento",
+            ["causaDesc"] = "Q.CausaDesc",
+            ["ejecutivoDesc"] = "Q.EjecutivoDesc",
+            ["registroUser"] = "Q.RegistroUser",
+            ["registroFecha"] = "Q.RegistroFecha",
+            ["resueltoUser"] = "Q.ResueltoUser",
+            ["resueltoFecha"] = "Q.ResueltoFecha"
+        };
 
         private const string SqlGestiones = @"
                     SELECT RTRIM(cod_gestion) AS item,
@@ -86,21 +145,24 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
                     ORDER BY Provincia;";
 
         private const string SqlUnidadesProgramaticas = @"
-                    SELECT ISNULL(RTRIM(CONVERT(VARCHAR(30), codigo)), '') AS item,
-                           RTRIM(descripcion) AS descripcion
-                    FROM dbo.UPROGRAMATICA
-                    ORDER BY descripcion;";
+                    SELECT ISNULL(RTRIM(CONVERT(VARCHAR(30), U.codigo)), '') AS item,
+                           CONCAT(RTRIM(CONVERT(VARCHAR(30), U.codigo)), ' - ', RTRIM(U.descripcion)) AS descripcion
+                    FROM dbo.UPROGRAMATICA U
+                    ORDER BY U.descripcion;";
 
         private const string SqlUnidadesTrabajo = @"
-                    SELECT ISNULL(RTRIM(CONVERT(VARCHAR(30), UT_CODIGO)), '') AS item,
-                           RTRIM(UT_DESCRIPCION) AS descripcion
-                    FROM dbo.UTRABAJO
-                    ORDER BY UT_DESCRIPCION;";
+                    SELECT ISNULL(RTRIM(CONVERT(VARCHAR(30), T.UT_CODIGO)), '') AS item,
+                           CONCAT(RTRIM(CONVERT(VARCHAR(30), T.UT_CODIGO)), ' - ', RTRIM(T.UT_DESCRIPCION)) AS descripcion
+                    FROM dbo.UTRABAJO T
+                    ORDER BY T.UT_DESCRIPCION;";
 
         private const string SqlZonas = @"
                     SELECT COD_ZONA AS item,
                            RTRIM(descripcion) AS descripcion
-                    FROM dbo.AFI_ZONAS
+                    FROM dbo.AFI_ZONAS Z
+                    WHERE @Usuario = ''
+                       OR EXISTS (SELECT 1 FROM dbo.AFI_ZONAS_USERS ZU
+                                  WHERE ZU.COD_ZONA = Z.COD_ZONA AND ZU.USUARIO = @Usuario)
                     ORDER BY descripcion;";
 
         private const string SqlDetalleRenuncia = @"
@@ -137,26 +199,59 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
         }
 
         /// <summary>
-        /// Obtiene el seguimiento de renuncias según los filtros.
+        /// Obtiene una página del seguimiento de renuncias según los filtros.
+        /// Con paginacion en 0 retorna todos los registros (exportaciones).
         /// </summary>
         /// <param name="CodEmpresa"></param>
         /// <param name="filtros"></param>
         /// <returns></returns>
-        public ErrorDto<List<AfCrSeguimientoData>> AF_CR_Seguimiento_Obtener(int CodEmpresa, AfCrSeguimientoFiltros filtros)
+        public ErrorDto<AfCrSeguimientoLista> AF_CR_Seguimiento_Obtener(int CodEmpresa, AfCrSeguimientoFiltros filtros)
         {
             if (filtros is null)
             {
                 return DbHelper.CreateErrorResponse(
                     "Los filtros de seguimiento son requeridos.",
                     -2,
-                    new List<AfCrSeguimientoData>());
+                    new AfCrSeguimientoLista());
             }
 
-            return DbHelper.ExecuteListQuery<AfCrSeguimientoData>(
-                CreatePortalDb(),
-                CodEmpresa,
-                SqlSeguimientoConsulta,
-                CrearParametrosSeguimiento(filtros));
+            var lazy = filtros.Lazy ?? new FiltrosLazyLoadData { paginacion = 0 };
+            var parametros = CrearParametrosSeguimiento(filtros, lazy);
+
+            var total = DbHelper.ExecuteSingleQuery<int>(
+                CreatePortalDb(), CodEmpresa, SqlSeguimientoTotal, 0, parametros);
+            if (total.Code != 0)
+            {
+                return DbHelper.CreateErrorResponse(total.Description ?? string.Empty, -1, new AfCrSeguimientoLista());
+            }
+
+            var lista = DbHelper.ExecuteListQuery<AfCrSeguimientoData>(
+                CreatePortalDb(), CodEmpresa, CrearSqlSeguimiento(lazy), parametros);
+            if (lista.Code != 0)
+            {
+                return DbHelper.CreateErrorResponse(lista.Description ?? string.Empty, -1, new AfCrSeguimientoLista());
+            }
+
+            return DbHelper.CreateOkResponse(new AfCrSeguimientoLista
+            {
+                total = total.Result,
+                lista = lista.Result ?? new List<AfCrSeguimientoData>()
+            });
+        }
+
+
+        /// <summary>
+        /// Arma el orden (solo columnas de la lista blanca) y la paginación de la consulta.
+        /// </summary>
+        private static string CrearSqlSeguimiento(FiltrosLazyLoadData lazy)
+        {
+            var columna = ColumnasOrden.GetValueOrDefault(NormalizarTexto(lazy.sortField), "Q.CodRenuncia");
+            var direccion = lazy.sortOrder == 0 && !string.IsNullOrEmpty(lazy.sortField) ? "DESC" : "ASC";
+            // SQL Server no admite repetir una columna en el ORDER BY.
+            var desempate = columna == "Q.CodRenuncia" ? string.Empty : ", Q.CodRenuncia";
+            var orden = $"\n                    ORDER BY {columna} {direccion}{desempate}";
+
+            return SqlSeguimientoLista + orden + (lazy.paginacion > 0 ? SqlSeguimientoPagina : string.Empty);
         }
 
 
@@ -198,10 +293,15 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
 
         /// <summary>
         /// Obtiene la lista de zonas para seguimiento.
+        /// Si se indica el usuario, solo retorna las zonas que tiene asignadas.
         /// </summary>
-        public ErrorDto<List<DropDownListaGenericaModel>> AF_CR_Seguimiento_Obtener_Zona(int CodEmpresa)
+        public ErrorDto<List<DropDownListaGenericaModel>> AF_CR_Seguimiento_Obtener_Zona(int CodEmpresa, string? usuario)
         {
-            return EjecutarDropDownQuery(CodEmpresa, SqlZonas);
+            return DbHelper.ExecuteListQuery<DropDownListaGenericaModel>(
+                CreatePortalDb(),
+                CodEmpresa,
+                SqlZonas,
+                new { Usuario = NormalizarTexto(usuario) });
         }
 
 
@@ -317,7 +417,7 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
         /// <summary>
         /// Crea parámetros seguros para consultar seguimiento de renuncias.
         /// </summary>
-        private static object CrearParametrosSeguimiento(AfCrSeguimientoFiltros filtros)
+        private static object CrearParametrosSeguimiento(AfCrSeguimientoFiltros filtros, FiltrosLazyLoadData lazy)
         {
             var tipoFecha = NormalizarTipoFecha(filtros.TipoFecha, filtros.FIni, filtros.FFin);
             return new
@@ -336,8 +436,10 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
                 Zona = NormalizarTexto(filtros.Zona),
                 UsuarioActual = NormalizarTexto(filtros.UsuarioActual),
                 TipoFecha = tipoFecha,
-                FIni = filtros.FIni?.Date ?? DateTime.MinValue,
-                FFin = filtros.FFin?.Date.AddHours(23).AddMinutes(59).AddSeconds(59) ?? DateTime.MaxValue,
+                FIni = filtros.FIni?.Date
+                    ?? new DateTime(1753, 1, 1, 0, 0, 0, DateTimeKind.Unspecified),
+                FFin = filtros.FFin?.Date.AddDays(1).AddTicks(-1)
+                    ?? new DateTime(9999, 12, 31, 23, 59, 59, DateTimeKind.Unspecified),
                 AplicarChecks = filtros.AplicarChecks ? 1 : 0,
                 filtros.Mortalidad,
                 filtros.Reingreso,
@@ -346,7 +448,10 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
                 UPTodas = filtros.UnidadesProgramaticas is null ? 1 : 0,
                 UnidadesProgramaticas = filtros.UnidadesProgramaticas ?? new List<string>(),
                 UTTodas = filtros.UnidadesTrabajo is null ? 1 : 0,
-                UnidadesTrabajo = filtros.UnidadesTrabajo ?? new List<string>()
+                UnidadesTrabajo = filtros.UnidadesTrabajo ?? new List<string>(),
+                Filtro = CrearLikeContiene(lazy.filtro),
+                Offset = Math.Max(lazy.pagina, 0),
+                Fetch = lazy.paginacion
             };
         }
 

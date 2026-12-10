@@ -157,7 +157,7 @@
         public string? nombrev2 { get; set; }
         public string? Apellido1 { get; set; }
         public string? Apellido2 { get; set; }
-        public DateTime? fec_venc_ced { get; set; }
+        public DateTime? Fecha_Ven_Ced { get; set; }
         public string? Nivel_Academico { get; set; }
         public string? Inscrito_SUGEF { get; set; }
         public string? Productos { get; set; }

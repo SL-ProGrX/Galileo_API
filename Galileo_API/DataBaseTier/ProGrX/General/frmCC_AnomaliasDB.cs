@@ -429,12 +429,6 @@ namespace Galileo_API.DataBaseTier.ProGrX.General
 
             try
             {
-                var lngNumero = _mRecibos.FxDocumentoConsecutivo(codEmpresa, TipoDocumentoNc);
-                if (lngNumero <= 0)
-                {
-                    return CrearErrorCorregir("No fue posible obtener el consecutivo de la Nota de Crédito.");
-                }
-
                 using var conn = _portalDb.CreateConnection(codEmpresa);
                 conn.Open();
                 using var tx = conn.BeginTransaction();
@@ -456,6 +450,13 @@ namespace Galileo_API.DataBaseTier.ProGrX.General
                     tx.Rollback();
                     return CrearErrorCorregir(
                         "No existen datos para Ajustar, consulte nuevamente.!!!");
+                }
+
+                // Se pide solo cuando hay casos por ajustar, para no consumir consecutivos sin documento.
+                var lngNumero = _mRecibos.FxDocumentoConsecutivo(codEmpresa, TipoDocumentoNc);
+                if (lngNumero <= 0)
+                {
+                    return CrearErrorCorregir("No fue posible obtener el consecutivo de la Nota de Crédito.");
                 }
 
                 InsertarDocumentoNc(
@@ -990,10 +991,12 @@ namespace Galileo_API.DataBaseTier.ProGrX.General
         {
             if (globales.SysPlanPagos == 1)
             {
+                // EXEC no admite funciones como argumento. VB6 envía la fecha del servidor sin hora.
                 conn.Execute(
-                    @"exec spCrdPlanPagoAbonoEC
+                    @"declare @Fecha datetime = convert(date, dbo.MyGetdate());
+                      exec spCrdPlanPagoAbonoEC
                         @Operacion,@Concepto,@Usuario,@TipoDoc,@Documento,
-                        0,0,@Saldo,0,dbo.MyGetdate(),'',1;",
+                        0,0,@Saldo,0,@Fecha,'',1;",
                     new
                     {
                         Operacion = credito.Id_Solicitud,

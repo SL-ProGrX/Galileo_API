@@ -16,9 +16,10 @@ namespace Galileo.BusinessLogic
 
         public ErrorDto<TranRequisicionData> InvTranRequisicion_Obtener(
             int CodEmpresa,
-            int CodRequisicion)
+            int CodRequisicion,
+            string usuario)
         {
-            return _db.InvTranRequisicion_Obtener(CodEmpresa, CodRequisicion);
+            return _db.InvTranRequisicion_Obtener(CodEmpresa, CodRequisicion, usuario);
         }
 
         public ErrorDto<List<InvReqProduc>> InvRequesicionProduc_Obtener(
@@ -41,16 +42,17 @@ namespace Galileo.BusinessLogic
 
         public ErrorDto InvTranRequisicion_Insertar(
             int CodEmpresa,
-            TranRequisicionData request)
+            TranRequisicionGuardarRequest request)
         {
             return _db.InvTranRequisicion_Insertar(CodEmpresa, request);
         }
 
         public ErrorDto InvTranRequisicion_Actualizar(
             int CodEmpresa,
-            TranRequisicionData request)
+            TranRequisicionGuardarRequest request,
+            string usuario)
         {
-            return _db.InvTranRequisicion_Actualizar(CodEmpresa, request);
+            return _db.InvTranRequisicion_Actualizar(CodEmpresa, request, usuario);
         }
 
         public ErrorDto InvTranRequisicion_Autorizacion_Validar(
@@ -89,12 +91,14 @@ namespace Galileo.BusinessLogic
         public ErrorDto InvRequesicionProduc_Insertar(
             int CodEmpresa,
             int CodRequisicion,
-            List<InvReqProduc> producLineas)
+            List<InvReqProduc> producLineas,
+            string usuario)
         {
             return _db.InvRequesicionProduc_Insertar(
                 CodEmpresa,
                 CodRequisicion,
-                producLineas);
+                producLineas,
+                usuario);
         }
 
         public ErrorDto<List<TranRequisicionData>> InvTranPlantilla_Obtener(
@@ -126,12 +130,14 @@ namespace Galileo.BusinessLogic
         public ErrorDto InvRequisicionProduc_Eliminar(
             int CodEmpresa,
             int CodRequisicion,
-            int Linea)
+            int Linea,
+            string usuario)
         {
             return _db.InvRequisicionProduc_Eliminar(
                 CodEmpresa,
                 CodRequisicion,
-                Linea);
+                Linea,
+                usuario);
         }
 
         public ErrorDto<List<CatalogosLista>> UENS_Obtener(int CodEmpresa)

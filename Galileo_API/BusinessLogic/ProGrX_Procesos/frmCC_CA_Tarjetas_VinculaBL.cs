@@ -36,7 +36,7 @@ public sealed class FrmCcCaTarjetasVinculaBL
     public ErrorDto<List<CcCaTarjetasNotificacionData>> CC_CA_Tarjetas_Vincula_Notificaciones_Enviar(int codEmpresa, string usuario, CcCaTarjetasNotificarRequest request) =>
         _db.CC_CA_Tarjetas_Vincula_Notificaciones_Enviar(codEmpresa, usuario, request);
 
-    public ErrorDto<string> CC_CA_Tarjetas_Vincula_Boleta_Obtener(int codEmpresa, string usuario, CcCaTarjetasOperacionRequest request) =>
+    public ErrorDto<string> CC_CA_Tarjetas_Vincula_Boleta_Obtener(int codEmpresa, string usuario, CcCaTarjetasBoletaRequest request) =>
         _db.CC_CA_Tarjetas_Vincula_Boleta_Obtener(codEmpresa, usuario, request);
 
 }
