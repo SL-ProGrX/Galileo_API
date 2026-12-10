@@ -312,7 +312,9 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                                      WHERE ID_ZOHO = @ticket";
                 DbHelper.ExecuteNonQuery(CreatePortalDb(), CodEmpresa, sql, new { usuario, ticket = jsonZoho.ticket });
 
-                return DbHelper.OkResponse("Ticket Guardado");
+                var avisoDocumentos = AdjuntosExpediente_Importar(CodEmpresa, httpClient, ticket, jsonZoho);
+
+                return DbHelper.OkResponse($"Ticket Guardado. {avisoDocumentos}".TrimEnd());
             }
             catch (Exception ex)
             {
