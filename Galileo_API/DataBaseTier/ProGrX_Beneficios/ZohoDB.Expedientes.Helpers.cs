@@ -84,8 +84,7 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                 AF_Beneficios_Zoho_Formularios_Incluir(request, preparacion, beneficio);
             }
 
-            // Los adjuntos no se transfieren porque esta versión aún no dispone de la
-            // infraestructura HTTP de threads y attachments de Zoho Desk.
+            // Los adjuntos se cargan al final de la importación (ZohoDB.Adjuntos).
             return string.Empty;
         }
 

@@ -58,5 +58,10 @@ namespace Galileo.BusinessLogic.ProGrX_Personas
         {
             return _db.AF_LiquidacionMasiva_Proceso_Errores_Obtener(CodEmpresa, ProcesoId);
         }
+
+        public ErrorDto<List<AfLiqMasivaLiquidadaItem>> AF_LiquidacionMasiva_Proceso_Liquidadas_Obtener(int CodEmpresa, Guid ProcesoId)
+        {
+            return _db.AF_LiquidacionMasiva_Proceso_Liquidadas_Obtener(CodEmpresa, ProcesoId);
+        }
     }
 }

@@ -11,5 +11,6 @@
         public string Ext { get; set; } = string.Empty;
         public string Usuario { get; set; } = string.Empty;
         public DateTime Fecha { get; set; }
+        public int IndPrincipal { get; set; }
     }
 }
