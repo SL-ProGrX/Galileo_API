@@ -26,7 +26,7 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
         private static readonly TimeSpan DesfaseCostaRica = TimeSpan.FromHours(-6);
 
         // ZohoDB se instancia en cada petición, por eso el access token se conserva de forma estática.
-        private static readonly object _tokenLock = new();
+        private static readonly Lock _tokenLock = new();
         private static ZohoTokenEnCache? _tokenEnCache;
 
         /// <summary>
