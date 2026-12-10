@@ -10,7 +10,7 @@
         public string pSicama2 { get; set; } = string.Empty;
     }
 
-    public class CrPolizasSicamaBeneficiariosRowDto : PolizaBeneficiariosB1B6Base
+    public class CrPolizasSicamaBeneficiariosRowDto : PolizaBeneficiariosRowBase
     {
         public string pSicama3 { get; set; } = string.Empty;
     }
