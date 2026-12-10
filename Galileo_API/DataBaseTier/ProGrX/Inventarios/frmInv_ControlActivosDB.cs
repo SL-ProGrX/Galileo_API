@@ -129,46 +129,40 @@ namespace Galileo.DataBaseTier
         /// Obtiene el tipo de activo del producto.
         /// </summary>
         /// <param name="connection">Conexión activa.</param>
-        /// <param name="transaction">Transacción en curso.</param>
         /// <param name="codProducto">Código de producto.</param>
         /// <returns>Tipo de activo encontrado.</returns>
-        private static string ObtenerTipoActivo(IDbConnection connection, IDbTransaction transaction, string codProducto)
+        private static string ObtenerTipoActivo(IDbConnection connection, string codProducto)
         {
             return connection.QueryFirstOrDefault<string>(
                 "select TOP 1 tipo_activo FROM PV_PRODUCTOS WHERE COD_PRODUCTO = @CodProducto",
-                new { CodProducto = codProducto },
-                transaction) ?? string.Empty;
+                new { CodProducto = codProducto }) ?? string.Empty;
         }
 
         /// <summary>
         /// Obtiene la configuración del tipo de activo.
         /// </summary>
         /// <param name="connection">Conexión activa.</param>
-        /// <param name="transaction">Transacción en curso.</param>
         /// <param name="tipoActivo">Tipo de activo.</param>
         /// <returns>Configuración del activo.</returns>
-        private static InvDatosActivos ObtenerDatosTipoActivo(IDbConnection connection, IDbTransaction transaction, string tipoActivo)
+        private static InvDatosActivos ObtenerDatosTipoActivo(IDbConnection connection, string tipoActivo)
         {
             return connection.QueryFirstOrDefault<InvDatosActivos>(
                 @"select MET_DEPRECIACION, VIDA_UTIL, TIPO_VIDA_UTIL
                   from Activos_tipo_activo
                   where TIPO_ACTIVO = @TipoActivo",
-                new { TipoActivo = tipoActivo },
-                transaction) ?? new InvDatosActivos();
+                new { TipoActivo = tipoActivo }) ?? new InvDatosActivos();
         }
 
         /// <summary>
         /// Asegura que el proveedor exista en la tabla de activos.
         /// </summary>
         /// <param name="connection">Conexión activa.</param>
-        /// <param name="transaction">Transacción en curso.</param>
         /// <param name="activo">Activo en proceso.</param>
-        private static void AsegurarProveedorActivo(IDbConnection connection, IDbTransaction transaction, InvControlActivosDto activo)
+        private static void AsegurarProveedorActivo(IDbConnection connection, InvControlActivosDto activo)
         {
             var existe = connection.QueryFirstOrDefault<int>(
                 "select count(*) from Activos_Proveedores where COD_PROVEEDOR = @CodProveedor",
-                new { CodProveedor = activo.cod_proveedor },
-                transaction);
+                new { CodProveedor = activo.cod_proveedor });
 
             if (existe > 0)
             {
@@ -177,8 +171,7 @@ namespace Galileo.DataBaseTier
 
             var nombreProveedor = connection.QueryFirstOrDefault<string>(
                 "select NOMBRE from CXP_PROVEEDORES where COD_PROVEEDOR = @CodProveedor",
-                new { CodProveedor = activo.cod_proveedor },
-                transaction) ?? string.Empty;
+                new { CodProveedor = activo.cod_proveedor }) ?? string.Empty;
 
             connection.Execute(
                 @"INSERT INTO Activos_Proveedores (COD_PROVEEDOR, NOMBRE, ACTIVO, REGISTRO_FECHA, REGISTRO_USUARIO)
@@ -188,20 +181,18 @@ namespace Galileo.DataBaseTier
                     CodProveedor = activo.cod_proveedor,
                     Nombre = nombreProveedor,
                     Usuario = activo.activo_usuario
-                },
-                transaction);
+                });
         }
 
         /// <summary>
         /// Inserta el registro principal del activo.
         /// </summary>
         /// <param name="connection">Conexión activa.</param>
-        /// <param name="transaction">Transacción en curso.</param>
         /// <param name="activo">Activo a registrar.</param>
         /// <param name="tipoActivo">Tipo de activo.</param>
         /// <param name="fecha">Fecha normalizada de compra.</param>
         /// <param name="datosTipoActivo">Configuración del tipo de activo.</param>
-        private static void InsertarActivoPrincipal(IDbConnection connection, IDbTransaction transaction, InvControlActivosDto activo, string tipoActivo, string? fecha, InvDatosActivos datosTipoActivo)
+        private static void InsertarActivoPrincipal(IDbConnection connection, InvControlActivosDto activo, string tipoActivo, string? fecha, InvDatosActivos datosTipoActivo)
         {
             connection.Execute(
                 @"INSERT INTO ACTIVOS_PRINCIPAL
@@ -238,8 +229,7 @@ namespace Galileo.DataBaseTier
                     TipoVidaUtil = datosTipoActivo.tipo_vida_util,
                     MetDepreciacion = datosTipoActivo.met_depreciacion,
                     ValorLibrosPeriodo = activo.costo_unitario
-                },
-                transaction);
+                });
         }
 
         /// <summary>
@@ -248,9 +238,8 @@ namespace Galileo.DataBaseTier
         /// en ACTIVOS_PRINCIPAL con un literal que no cabe en MET_DEPRECIACION (char(1)).
         /// </summary>
         /// <param name="connection">Conexión activa.</param>
-        /// <param name="transaction">Transacción en curso.</param>
         /// <param name="activo">Activo a actualizar.</param>
-        private static void ActualizarControlActivo(IDbConnection connection, IDbTransaction transaction, InvControlActivosDto activo)
+        private static void ActualizarControlActivo(IDbConnection connection, InvControlActivosDto activo)
         {
             const string query = @"UPDATE PV_CONTROL_ACTIVOS
                                    SET numero_placa = @NumeroPlaca,
@@ -280,8 +269,7 @@ namespace Galileo.DataBaseTier
                     CodUen = activo.cod_uen,
                     ActivoUsuario = activo.activo_usuario,
                     IdResponsable = activo.id_responsable
-                },
-                transaction);
+                });
         }
 
         #endregion
@@ -444,19 +432,15 @@ namespace Galileo.DataBaseTier
         {
             var result = DbHelper.WithConn(CreatePortalDb(), CodEmpresa, connection =>
             {
-                // Una sola transacción: si falla cualquier paso, no queda el control marcado como asignado sin activo.
-                using var transaction = connection.BeginTransaction();
-
-                ActualizarControlActivo(connection, transaction, activo);
-
                 string? fecha = MProGrXAuxiliarDB.validaFechaGlobal(activo.fecha_compra, "yyyy-MM-dd");
-                var tipoActivo = ObtenerTipoActivo(connection, transaction, activo.cod_producto ?? string.Empty);
-                var datosTipoActivo = ObtenerDatosTipoActivo(connection, transaction, tipoActivo);
+                var tipoActivo = ObtenerTipoActivo(connection, activo.cod_producto ?? string.Empty);
+                var datosTipoActivo = ObtenerDatosTipoActivo(connection, tipoActivo);
 
-                AsegurarProveedorActivo(connection, transaction, activo);
-                InsertarActivoPrincipal(connection, transaction, activo, tipoActivo, fecha, datosTipoActivo);
+                AsegurarProveedorActivo(connection, activo);
+                InsertarActivoPrincipal(connection, activo, tipoActivo, fecha, datosTipoActivo);
 
-                transaction.Commit();
+                // Se marca como asignado al final: si falla un paso anterior, la línea sigue pendiente.
+                ActualizarControlActivo(connection, activo);
 
                 return new ErrorDto
                 {
