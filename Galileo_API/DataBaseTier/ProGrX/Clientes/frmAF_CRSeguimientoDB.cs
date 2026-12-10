@@ -436,8 +436,10 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
                 Zona = NormalizarTexto(filtros.Zona),
                 UsuarioActual = NormalizarTexto(filtros.UsuarioActual),
                 TipoFecha = tipoFecha,
-                FIni = filtros.FIni?.Date ?? DateTime.MinValue,
-                FFin = filtros.FFin?.Date.AddHours(23).AddMinutes(59).AddSeconds(59) ?? DateTime.MaxValue,
+                FIni = filtros.FIni?.Date
+                    ?? new DateTime(1753, 1, 1, 0, 0, 0, DateTimeKind.Unspecified),
+                FFin = filtros.FFin?.Date.AddDays(1).AddTicks(-1)
+                    ?? new DateTime(9999, 12, 31, 23, 59, 59, DateTimeKind.Unspecified),
                 AplicarChecks = filtros.AplicarChecks ? 1 : 0,
                 filtros.Mortalidad,
                 filtros.Reingreso,
