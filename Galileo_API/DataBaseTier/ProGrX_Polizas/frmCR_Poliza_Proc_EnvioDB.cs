@@ -214,12 +214,19 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
 
             foreach (var row in rows)
             {
-                if (row.TryGetValue("CEDULA", out var valor)
-                    && nombres.TryGetValue(Convert.ToString(valor)?.Trim() ?? string.Empty,
-                        out var nombre))
-                {
-                    row["NOMBRE"] = nombre;
-                }
+                var cedula = row.TryGetValue("CEDULA", out var valor)
+                    ? Convert.ToString(valor)?.Trim() ?? string.Empty
+                    : string.Empty;
+
+                var nombreRespaldo = row.TryGetValue("NOMBRE_COMPLETO", out var completo)
+                    ? Convert.ToString(completo)?.Trim() ?? string.Empty
+                    : string.Empty;
+
+                row["NOMBRE"] =
+                    nombres.TryGetValue(cedula, out var nombre)
+                    && !string.IsNullOrWhiteSpace(nombre)
+                        ? nombre
+                        : nombreRespaldo;
             }
         }
 
