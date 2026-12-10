@@ -232,6 +232,46 @@ namespace Galileo.DataBaseTier
                 });
         }
 
+        /// <summary>
+        /// Actualiza el registro del control de activos y lo marca como asignado (estado 'R').
+        /// Reemplaza la llamada al SP spCPR_CONTROL_ACTIVOS_ACTUALIZAR, que además insertaba
+        /// en ACTIVOS_PRINCIPAL con un literal que no cabe en MET_DEPRECIACION (char(1)).
+        /// </summary>
+        /// <param name="connection">Conexión activa.</param>
+        /// <param name="activo">Activo a actualizar.</param>
+        private static void ActualizarControlActivo(IDbConnection connection, InvControlActivosDto activo)
+        {
+            const string query = @"UPDATE PV_CONTROL_ACTIVOS
+                                   SET numero_placa = @NumeroPlaca,
+                                       cod_localizacion = @CodLocalizacion,
+                                       marca = @Marca,
+                                       modelo = @Modelo,
+                                       serie = @Serie,
+                                       observaciones = @Observaciones,
+                                       cod_uen = @CodUen,
+                                       activo_usuario = @ActivoUsuario,
+                                       id_responsable = @IdResponsable,
+                                       estado = 'R',
+                                       ACTIVO_FECHA = GETDATE()
+                                   WHERE ID_CONTROL = @IdControl";
+
+            connection.Execute(
+                query,
+                new
+                {
+                    IdControl = activo.id_control,
+                    NumeroPlaca = activo.numero_placa,
+                    CodLocalizacion = activo.cod_localizacion,
+                    Marca = activo.marca,
+                    Modelo = activo.modelo,
+                    Serie = activo.serie,
+                    Observaciones = activo.observaciones,
+                    CodUen = activo.cod_uen,
+                    ActivoUsuario = activo.activo_usuario,
+                    IdResponsable = activo.id_responsable
+                });
+        }
+
         #endregion
 
         #region Consultas
@@ -392,51 +432,15 @@ namespace Galileo.DataBaseTier
         {
             var result = DbHelper.WithConn(CreatePortalDb(), CodEmpresa, connection =>
             {
-                const string procedure = "[spCPR_CONTROL_ACTIVOS_ACTUALIZAR]";
-                var values = new
-                {
-                    id_control = activo.id_control,
-                    cod_producto = activo.cod_producto,
-                    descripcion = activo.descripcion,
-                    costo_total = activo.costo_total,
-                    costo_unitario = activo.costo_unitario,
-                    factura = activo.factura,
-                    cod_compra = activo.cod_compra,
-                    fecha_compra = activo.fecha_compra,
-                    cod_proveedor = activo.cod_proveedor,
-                    cod_bodega = activo.cod_bodega,
-                    estado = activo.estado,
-                    numero_placa = activo.numero_placa,
-                    cod_localizacion = activo.cod_localizacion,
-                    marca = activo.marca,
-                    modelo = activo.modelo,
-                    serie = activo.serie,
-                    observaciones = activo.observaciones,
-                    cod_uen = activo.cod_uen,
-                    id_responsable = activo.id_responsable,
-                    cod_requesicion = activo.cod_requesicion,
-                    activo_usuario = activo.activo_usuario,
-                    registro_usuario = activo.registro_usuario,
-                    departamento = activo.departamento,
-                    seccion = activo.seccion
-                };
-
-                var code = connection.QueryFirstOrDefault<int>(procedure, values, commandType: CommandType.StoredProcedure);
-                if (code != 0)
-                {
-                    return new ErrorDto
-                    {
-                        Code = code,
-                        Description = "Error al actualizar el control de activos."
-                    };
-                }
-
                 string? fecha = MProGrXAuxiliarDB.validaFechaGlobal(activo.fecha_compra, "yyyy-MM-dd");
                 var tipoActivo = ObtenerTipoActivo(connection, activo.cod_producto ?? string.Empty);
                 var datosTipoActivo = ObtenerDatosTipoActivo(connection, tipoActivo);
 
                 AsegurarProveedorActivo(connection, activo);
                 InsertarActivoPrincipal(connection, activo, tipoActivo, fecha, datosTipoActivo);
+
+                // Se marca como asignado al final: si falla un paso anterior, la línea sigue pendiente.
+                ActualizarControlActivo(connection, activo);
 
                 return new ErrorDto
                 {

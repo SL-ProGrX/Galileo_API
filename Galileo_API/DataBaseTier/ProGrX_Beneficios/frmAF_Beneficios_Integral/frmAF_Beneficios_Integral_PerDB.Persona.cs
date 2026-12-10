@@ -135,7 +135,8 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                        PROFESION        = @ocupacion,
                        FECHA_NAC        = @fechaNacimiento,
                        FECHAINGRESO     = @fechaIngreso,
-                       ESTADOLABORAL    = @estadoLaboral
+                       ESTADOLABORAL    = @estadoLaboral,
+                       CT               = @lugarTrabajo
                  WHERE cedula = @cedula";
 
             var result = DbHelper.WithConn(CreatePortalDb(), CodCliente, connection =>
@@ -156,6 +157,7 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                     fechaNacimiento = datos.FechaNacimiento,
                     fechaIngreso = datos.FechaIngreso,
                     estadoLaboral = datos.estadolaboral,
+                    lugarTrabajo = (datos.LugarTrabajo ?? string.Empty).Trim(),
                     cedula
                 }));
 
