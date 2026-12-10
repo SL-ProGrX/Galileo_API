@@ -88,5 +88,12 @@ namespace Galileo.Controllers.ProGrX_Personas
         {
             return _bl.AF_LiquidacionMasiva_Proceso_Errores_Obtener(CodEmpresa, ProcesoId);
         }
+
+        [Authorize]
+        [HttpGet("AF_LiquidacionMasiva_Proceso_Liquidadas_Obtener")]
+        public ErrorDto<List<AfLiqMasivaLiquidadaItem>> AF_LiquidacionMasiva_Proceso_Liquidadas_Obtener(int CodEmpresa, Guid ProcesoId)
+        {
+            return _bl.AF_LiquidacionMasiva_Proceso_Liquidadas_Obtener(CodEmpresa, ProcesoId);
+        }
     }
 }

@@ -9,7 +9,7 @@ namespace Galileo.DataBaseTier.ProGrX_Personas
     public class FrmAFCrLiquidacionMasivaDB
     {
         // Valida antes de cualquier movimiento del SP; no corrige registros ya liquidados.
-        private const string SqlValidarDestinoJudicial = @"
+        internal const string SqlValidarDestinoJudicial = @"
 IF EXISTS (SELECT 1 FROM AFI_CR_RENUNCIAS
            WHERE COD_RENUNCIA = @RenunciaId AND ISNULL(LIQ,0) = 0
              AND dbo.fxCBR_Cobro_Judicial_Indica(CEDULA) = 1)
@@ -247,8 +247,11 @@ CROSS APPLY (
 ) d
 WHERE p.PROCESO_ID = @ProcesoId;";
 
-        private const string SqlLiqRenuncia = @"
-SELECT LIQ FROM AFI_CR_RENUNCIAS WHERE COD_RENUNCIA = @Renuncia;";
+        private const string SqlProcesoLiquidadas = @"
+SELECT COD_RENUNCIA AS Cod_Renuncia, CEDULA AS Cedula, MENSAJE AS Mensaje, LIQ AS Liq
+FROM AFI_CR_LIQ_MASIVA_DETALLE
+WHERE PROCESO_ID = @ProcesoId AND ESTADO = 'Procesada'
+ORDER BY DETALLE_ID;";
 
         private const string SqlProcesoErrores = @"
 SELECT COD_RENUNCIA AS Cod_Renuncia, CEDULA AS Cedula, MENSAJE AS Mensaje
@@ -367,30 +370,14 @@ ORDER BY DETALLE_ID;";
 
             try
             {
-                // El SP pone LIQ = -1 al inicio y no tiene transacción: si quedó en -1 o ya tiene
-                // liquidación, el SP no hace nada y no debe contarse como éxito.
-                var liqPrevia = conn.QueryFirstOrDefault<int?>(SqlLiqRenuncia, new { Renuncia = row.Cod_Renuncia });
-                if (liqPrevia == -1)
-                    throw new InvalidOperationException("Renuncia quedó a medias en un intento anterior (LIQ=-1). Requiere revisión manual.");
-                if (liqPrevia is > 0)
-                    throw new InvalidOperationException($"La renuncia ya fue liquidada (LIQ={liqPrevia}).");
-
-                conn.Execute(SqlValidarDestinoJudicial, new { RenunciaId = row.Cod_Renuncia });
-                conn.Execute(
-                    "spAFI_Renuncia_Liquidacion_Procesa",
-                    new { RenunciaId = row.Cod_Renuncia, Usuario = usuario, S06 = row.S06 },
-                    commandType: System.Data.CommandType.StoredProcedure,
-                    commandTimeout: 0);
-
-                liq = conn.QueryFirstOrDefault<int?>(SqlLiqRenuncia, new { Renuncia = row.Cod_Renuncia });
-                if (liq is not > 0)
-                    throw new InvalidOperationException($"La liquidación no se confirmó (LIQ={liq?.ToString() ?? "null"}). Requiere revisión manual.");
+                (liq, mensaje) = FrmAFCrLiquidacionMasivaEjecucion.Liquidar(conn, usuario, row);
             }
             catch (Exception ex)
             {
                 estado = "Error";
                 liq = null;
-                mensaje = ex.Message.Length > 500 ? ex.Message.Substring(0, 500) : ex.Message;
+                var detalle = FrmAFCrLiquidacionMasivaEjecucion.MensajeParaUsuario(ex);
+                mensaje = detalle.Length > 500 ? detalle[..500] : detalle;
             }
 
             conn.Execute(SqlActualizarDetalle, new
@@ -453,6 +440,24 @@ ORDER BY DETALLE_ID;";
                 ? DbHelper.CreateOkResponse(result.Result ?? new List<AfLiqMasivaErrorItem>())
                 : DbHelper.CreateErrorResponse<List<AfLiqMasivaErrorItem>>(
                     result.Description ?? "Error al consultar las renuncias con error.", result.Code.GetValueOrDefault(-1));
+        }
+
+        /// <summary>
+        /// Devuelve las renuncias liquidadas del proceso, con su consecutivo de liquidación
+        /// (para el reporte) y el aviso cuando algo quedó pendiente de completar.
+        /// </summary>
+        /// <param name="CodEmpresa">Código de empresa.</param>
+        /// <param name="ProcesoId">Identificador del proceso.</param>
+        /// <returns>Lista de renuncias liquidadas (vacía si no hay).</returns>
+        public ErrorDto<List<AfLiqMasivaLiquidadaItem>> AF_LiquidacionMasiva_Proceso_Liquidadas_Obtener(int CodEmpresa, Guid ProcesoId)
+        {
+            var result = DbHelper.WithConn(CreatePortalDb(), CodEmpresa, conn =>
+                conn.Query<AfLiqMasivaLiquidadaItem>(SqlProcesoLiquidadas, new { ProcesoId }).ToList());
+
+            return result.Code == 0
+                ? DbHelper.CreateOkResponse(result.Result ?? new List<AfLiqMasivaLiquidadaItem>())
+                : DbHelper.CreateErrorResponse<List<AfLiqMasivaLiquidadaItem>>(
+                    result.Description ?? "Error al consultar las renuncias liquidadas.", result.Code.GetValueOrDefault(-1));
         }
 
         private ErrorDto<List<T>> EjecutarStoredProcedureList<T>(int codEmpresa, string storedProcedure, object parameters)

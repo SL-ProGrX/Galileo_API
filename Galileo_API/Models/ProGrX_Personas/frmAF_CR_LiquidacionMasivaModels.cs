@@ -73,6 +73,12 @@
         public string? Mensaje { get; set; }
     }
 
+    /// <summary>Renuncia liquidada en un proceso; Mensaje trae el aviso, si lo hay.</summary>
+    public class AfLiqMasivaLiquidadaItem : AfLiqMasivaErrorItem
+    {
+        public int? Liq { get; set; }
+    }
+
     /// <summary>Fila de detalle pendiente que consume el procesamiento por lotes.</summary>
     internal class AfLiqMasivaDetalleRow
     {

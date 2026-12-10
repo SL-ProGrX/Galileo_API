@@ -582,7 +582,8 @@ namespace Galileo.DataBaseTier
             }
 
             return result.Code == 0
-                ? DbHelper.OkResponse("Ok")
+                ? DbHelper.OkResponse(NotificarVencimientoGuardado(
+                    CodEmpresa, request.Cod_Proveedor, request, request.user_modifica))
                 : DbHelper.ErrorResponse(result.Description ?? "Error al actualizar proveedor.", result.Code.GetValueOrDefault(-1));
         }
 
@@ -680,8 +681,34 @@ namespace Galileo.DataBaseTier
             }
 
             return result.Code == 0
-                ? new ErrorDto { Code = result.Result, Description = "Ok" }
+                ? new ErrorDto
+                {
+                    Code = result.Result,
+                    Description = NotificarVencimientoGuardado(
+                        CodEmpresa, result.Result, request, request.registro_Usuario)
+                }
                 : DbHelper.ErrorResponse(result.Description ?? "Error al insertar proveedor.", result.Code.GetValueOrDefault(-1));
+        }
+
+        private string NotificarVencimientoGuardado(
+            int codEmpresa, int codProveedor, ProveedorDto proveedor, string? usuario)
+        {
+            if (sendEmail != "Y" || codProveedor <= 0 || !proveedor.fecha_vencimiento.HasValue)
+                return "Ok";
+
+            var aviso = DbHelper.ExecuteNonQuery(
+                CreatePortalDb(),
+                codEmpresa,
+                "EXEC dbo.spCxP_Proveedores_Notifica_Vencimiento @CodProveedor, @Usuario",
+                new
+                {
+                    CodProveedor = codProveedor,
+                    Usuario = string.IsNullOrWhiteSpace(usuario) ? "Sistema" : usuario.Trim()
+                });
+
+            return aviso.Code == 0
+                ? "Ok"
+                : $"El proveedor se guardó, pero no se pudo encolar el aviso de vencimiento. {aviso.Description}";
         }
 
         /// <summary>

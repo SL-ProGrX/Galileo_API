@@ -1,6 +1,7 @@
 using Galileo.Models.AF;
 using Galileo_Externo.Models.NewFolder;
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
@@ -14,6 +15,19 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
         private const string ZohoDeskApiBaseUrlConfigKey = "Zoho:desk_api_base_url";
         private const string CampoCedulaZoho = "cf_numero_de_cedula";
         private const string MensajeCedulaRequerida = "Cédula no puede ser nula...";
+
+        // La búsqueda de Zoho Desk admite hasta 100 registros por consulta y un desplazamiento máximo de 4999.
+        private const int TicketsPorPagina = 100;
+        private const int DesplazamientoMaximoBusqueda = 4999;
+        private const int SegundosMargenToken = 60;
+        private const string FormatoFechaZoho = "yyyy-MM-ddTHH:mm:ss.fffZ";
+
+        // Costa Rica mantiene UTC-6 durante el año completo (sin horario de verano).
+        private static readonly TimeSpan DesfaseCostaRica = TimeSpan.FromHours(-6);
+
+        // ZohoDB se instancia en cada petición, por eso el access token se conserva de forma estática.
+        private static readonly object _tokenLock = new();
+        private static ZohoTokenEnCache? _tokenEnCache;
 
         /// <summary>
         /// Obtiene un ticket puntual de Zoho Desk por su identificador numérico.
@@ -35,6 +49,7 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
 
                 if (!response.IsSuccessStatusCode)
                 {
+                    DescartarTokenSiNoAutorizado(response.StatusCode);
                     return null;
                 }
 
@@ -63,6 +78,7 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
 
         /// <summary>
         /// Obtiene un token de acceso a la API de Zoho Desk usando credenciales externas a appsettings.
+        /// El token se reutiliza mientras siga vigente, porque Zoho limita cuántos se pueden generar.
         /// </summary>
         private string? ObtenerTokenZoho(HttpClient httpClient, out string? errorDetail)
         {
@@ -92,24 +108,14 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                     { "grant_type", grantType }
                 };
 
-                using var content = new FormUrlEncodedContent(formData);
-                var response = httpClient.PostAsync(oauthUrl, content).Result;
-                var responseString = response.Content.ReadAsStringAsync().Result;
-                var zohoAuth = JsonSerializer.Deserialize<ZohoModel>(responseString);
+                // Si cambian las credenciales configuradas, el token guardado deja de usarse.
+                var credencial = $"{clientId}|{refreshToken}";
 
-                if (!string.IsNullOrEmpty(zohoAuth?.error))
+                return ObtenerTokenVigente(credencial, () =>
                 {
-                    errorDetail = $"Zoho devolvió error '{zohoAuth.error}' (HTTP {(int)response.StatusCode})";
-                    return null;
-                }
-
-                if (string.IsNullOrEmpty(zohoAuth?.access_token))
-                {
-                    errorDetail = $"Zoho respondió sin access_token (HTTP {(int)response.StatusCode}): {responseString}";
-                    return null;
-                }
-
-                return zohoAuth.access_token;
+                    var zohoAuth = SolicitarTokenZoho(httpClient, oauthUrl, formData, out var error);
+                    return (zohoAuth, error);
+                }, out errorDetail);
             }
             catch (Exception ex)
             {
@@ -119,58 +125,174 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
         }
 
         /// <summary>
+        /// Devuelve el token guardado si sigue vigente; de lo contrario solicita uno y lo guarda.
+        /// </summary>
+        private static string? ObtenerTokenVigente(
+            string credencial,
+            Func<(ZohoModel? Auth, string? Error)> solicitar,
+            out string? errorDetail)
+        {
+            errorDetail = null;
+            lock (_tokenLock)
+            {
+                if (_tokenEnCache is not null &&
+                    _tokenEnCache.Credencial == credencial &&
+                    _tokenEnCache.VenceUtc > DateTime.UtcNow)
+                {
+                    return _tokenEnCache.AccessToken;
+                }
+
+                var (zohoAuth, error) = solicitar();
+                if (zohoAuth is null)
+                {
+                    errorDetail = error;
+                    return null;
+                }
+
+                _tokenEnCache = new ZohoTokenEnCache(
+                    credencial,
+                    zohoAuth.access_token,
+                    DateTime.UtcNow.AddSeconds(zohoAuth.expires_in - SegundosMargenToken));
+
+                return zohoAuth.access_token;
+            }
+        }
+
+        /// <summary>
+        /// Solicita a Zoho un token de acceso nuevo.
+        /// </summary>
+        private static ZohoModel? SolicitarTokenZoho(
+            HttpClient httpClient,
+            Uri oauthUrl,
+            Dictionary<string, string> formData,
+            out string? errorDetail)
+        {
+            errorDetail = null;
+            using var content = new FormUrlEncodedContent(formData);
+            var response = httpClient.PostAsync(oauthUrl, content).Result;
+            var responseString = response.Content.ReadAsStringAsync().Result;
+            var zohoAuth = JsonSerializer.Deserialize<ZohoModel>(responseString);
+
+            if (!string.IsNullOrEmpty(zohoAuth?.error))
+            {
+                errorDetail = $"Zoho devolvió error '{zohoAuth.error}' (HTTP {(int)response.StatusCode})";
+                return null;
+            }
+
+            if (string.IsNullOrEmpty(zohoAuth?.access_token))
+            {
+                errorDetail = $"Zoho respondió sin access_token (HTTP {(int)response.StatusCode}): {responseString}";
+                return null;
+            }
+
+            return zohoAuth;
+        }
+
+        /// <summary>
+        /// Descarta el token guardado cuando Zoho lo rechaza, para pedir uno nuevo en el siguiente intento.
+        /// </summary>
+        private static void DescartarTokenSiNoAutorizado(HttpStatusCode statusCode)
+        {
+            if (statusCode != HttpStatusCode.Unauthorized)
+            {
+                return;
+            }
+
+            lock (_tokenLock)
+            {
+                _tokenEnCache = null;
+            }
+        }
+
+        /// <summary>
         /// Obtiene tickets de Zoho Desk por departamento y rango de fechas.
+        /// Si alguna consulta falla, <paramref name="errorDetail"/> describe el motivo.
         /// </summary>
         private List<AfiBeneTicketsDatos> ObtenerTicketsZoho(
             HttpClient httpClient,
-            ZohoTicketsConsultaRequest request)
+            ZohoTicketsConsultaRequest request,
+            out string? errorDetail)
         {
+            errorDetail = null;
             var tickets = new List<AfiBeneTicketsDatos>();
             var deskApiBaseUrl = ObtenerEndpointZoho(ZohoDeskApiBaseUrlConfigKey);
             if (deskApiBaseUrl is null)
             {
+                errorDetail = "Falta configurar el endpoint de Zoho Desk";
                 return tickets;
             }
 
-            const int pageSize = 10;
             ConfigurarHeadersZoho(httpClient, request.Token);
 
-            var fechaInicioIso = request.FechaInicio.ToUniversalTime()
-                .ToString("yyyy-MM-ddT00:00:00.000Z", CultureInfo.InvariantCulture);
-            var fechaCorteIso = request.FechaCorte.ToUniversalTime()
-                .ToString("yyyy-MM-ddT11:59:59.000Z", CultureInfo.InvariantCulture);
+            var (desde, hasta) = ObtenerRangoUtc(request.FechaInicio, request.FechaCorte);
             var searchUrl = new Uri(deskApiBaseUrl, "tickets/search");
             var baseQuery = $"departmentId={Uri.EscapeDataString(request.DepartamentoId)}" +
-                $"&createdTimeRange={fechaInicioIso},{fechaCorteIso}" +
-                "&customField1=cf_productos_servicio_al_asociado:Beneficios solidarios";
+                $"&createdTimeRange={desde},{hasta}" +
+                "&customField1=cf_productos_servicio_al_asociado:Beneficios solidarios" +
+                $"&limit={TicketsPorPagina}";
 
-            var initialResponse = httpClient.GetAsync($"{searchUrl}?{baseQuery}").Result;
-            if (!initialResponse.IsSuccessStatusCode)
+            // "from" es la posición del primer registro a devolver, no el número de página.
+            var posicion = 0;
+            int total;
+            do
             {
-                return tickets;
+                var pagina = ObtenerPaginaTickets(httpClient, $"{searchUrl}?{baseQuery}&from={posicion}", out errorDetail);
+                total = pagina?.count ?? 0;
+                ProcesarTicketsZoho(pagina, tickets);
+                posicion += TicketsPorPagina;
             }
+            while (errorDetail is null && posicion < total && posicion <= DesplazamientoMaximoBusqueda);
 
-            var initialBody = initialResponse.Content.ReadAsStringAsync().Result;
-            var initialData = JsonSerializer.Deserialize<DataModel>(initialBody, _jsonOptions);
-            var totalPages = initialData is null
-                ? 0
-                : (int)Math.Ceiling((double)initialData.count / pageSize);
-
-            for (var page = 1; page <= totalPages; page++)
+            if (errorDetail is null && posicion < total)
             {
-                var paginaActual = totalPages > 1 ? $"&from={page}" : string.Empty;
-                var response = httpClient.GetAsync($"{searchUrl}?{baseQuery}{paginaActual}").Result;
-                if (!response.IsSuccessStatusCode)
-                {
-                    continue;
-                }
-
-                var body = response.Content.ReadAsStringAsync().Result;
-                var dataModel = JsonSerializer.Deserialize<DataModel>(body, _jsonOptions);
-                ProcesarTicketsZoho(dataModel, tickets);
+                errorDetail = $"La búsqueda devuelve {total} tickets y Zoho solo permite consultar {posicion}. Reduzca el rango de fechas.";
             }
 
             return tickets;
+        }
+
+        /// <summary>
+        /// Consulta una página de la búsqueda de tickets. Devuelve null si no hay resultados o si hay error.
+        /// </summary>
+        private static DataModel? ObtenerPaginaTickets(HttpClient httpClient, string url, out string? errorDetail)
+        {
+            errorDetail = null;
+            var response = httpClient.GetAsync(url).Result;
+            var body = response.Content.ReadAsStringAsync().Result;
+
+            if (!response.IsSuccessStatusCode)
+            {
+                DescartarTokenSiNoAutorizado(response.StatusCode);
+                errorDetail = $"Zoho Desk respondió HTTP {(int)response.StatusCode}: {body}";
+                return null;
+            }
+
+            // Zoho responde 204 sin contenido cuando la búsqueda no encuentra tickets.
+            return string.IsNullOrWhiteSpace(body)
+                ? null
+                : JsonSerializer.Deserialize<DataModel>(body, _jsonOptions);
+        }
+
+        /// <summary>
+        /// Convierte las fechas elegidas en el rango UTC que cubre esos días completos en hora de Costa Rica.
+        /// </summary>
+        private static (string Desde, string Hasta) ObtenerRangoUtc(DateTime fechaInicio, DateTime fechaCorte)
+        {
+            var desde = InicioDelDiaEnUtc(fechaInicio);
+            var hasta = InicioDelDiaEnUtc(fechaCorte).AddDays(1).AddMilliseconds(-1);
+
+            return (
+                desde.ToString(FormatoFechaZoho, CultureInfo.InvariantCulture),
+                hasta.ToString(FormatoFechaZoho, CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>
+        /// Devuelve, en UTC, la medianoche de Costa Rica del día al que pertenece la fecha.
+        /// </summary>
+        private static DateTime InicioDelDiaEnUtc(DateTime fecha)
+        {
+            var dia = new DateTimeOffset(fecha.ToUniversalTime()).ToOffset(DesfaseCostaRica).Date;
+            return new DateTimeOffset(dia, DesfaseCostaRica).UtcDateTime;
         }
 
         /// <summary>
@@ -194,6 +316,8 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
             httpClient.DefaultRequestHeaders.Add(ZohoOrgIdHeader, ZohoOrgId);
             httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Zoho-oauthtoken", token);
         }
+
+        private sealed record ZohoTokenEnCache(string Credencial, string AccessToken, DateTime VenceUtc);
 
         private sealed class ZohoTicketsConsultaRequest
         {

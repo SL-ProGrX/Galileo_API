@@ -152,7 +152,12 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                     DepartamentoId = deptoId,
                     FechaInicio = fechaInicio,
                     FechaCorte = fechaCorte
-                });
+                }, out var ticketsError);
+
+                if (ticketsError is not null)
+                {
+                    return DbHelper.ErrorResponse($"No se pudieron obtener los tickets de Zoho Desk: {ticketsError}");
+                }
 
                 var insertados = 0;
                 var actualizados = 0;

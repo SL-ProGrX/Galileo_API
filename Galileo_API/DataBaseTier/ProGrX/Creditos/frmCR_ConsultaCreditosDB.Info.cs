@@ -70,6 +70,18 @@ namespace Galileo.DataBaseTier.ProGrX.Credito
                     };
                 }
 
+                // El SP de consulta no devuelve el indicador de teléfono principal.
+                const string telefonoPrincipalSql = @"
+                    SELECT TELEFONO
+                    FROM TELEFONOS
+                    WHERE CEDULA = @Cedula AND IND_PRINCIPAL = 1;";
+
+                var principales = connection.Query<int>(telefonoPrincipalSql, parametros).ToHashSet();
+                foreach (var telefono in info.Telefonos ?? [])
+                {
+                    telefono.IndPrincipal = principales.Contains(telefono.Telefono) ? 1 : 0;
+                }
+
                 const string liquidacionesSql = @"
                     SELECT
                         L.CONSEC AS consec,
