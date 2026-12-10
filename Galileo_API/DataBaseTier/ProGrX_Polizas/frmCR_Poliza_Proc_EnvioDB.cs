@@ -44,7 +44,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
         /// <param name="CodEmpresa"></param>
         /// <param name="req"></param>
         /// <returns></returns>
-        public ErrorDto<CrdPolizaGridMetaResponseDto> Crd_PolizasProcEnvio_GridMeta_Obtener(int CodEmpresa,CrdPolizaGridMetaRequestDto req)
+        public ErrorDto<CrdPolizaGridMetaResponseDto> Crd_PolizasProcEnvio_GridMeta_Obtener(int CodEmpresa, CrdPolizaGridMetaRequestDto req)
         {
             using var conn = DbHelper.OpenConnection(_portalDb, CodEmpresa);
 
@@ -55,24 +55,24 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             {
                 return DbHelper.CreateErrorResponse<CrdPolizaGridMetaResponseDto>("Debe indicar el código de la póliza.");
             }
-                        
-                    var tipo = conn.ExecuteScalar<string>(
-                        "exec spPolizas_Tipo_Aplicacion @cod_poliza",
-                        new { cod_poliza = codPoliza }
-                    ) ?? "";
 
-                    tipo = tipo.Trim().ToUpperInvariant();
-                    if (string.IsNullOrWhiteSpace(tipo))
-                        return DbHelper.CreateErrorResponse<CrdPolizaGridMetaResponseDto>("No se pudo determinar el tipo de póliza.");
+            var tipo = conn.ExecuteScalar<string>(
+                "exec spPolizas_Tipo_Aplicacion @cod_poliza",
+                new { cod_poliza = codPoliza }
+            ) ?? "";
 
-                    // 2) Armar columnas (VB6: Select Case rs!Tipo ... Add headers)
-                    var columns = BuildColumnsByTipo(tipo, EsAnalisisCredito(req.analisis));
+            tipo = tipo.Trim().ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(tipo))
+                return DbHelper.CreateErrorResponse<CrdPolizaGridMetaResponseDto>("No se pudo determinar el tipo de póliza.");
 
-                    var resp = new CrdPolizaGridMetaResponseDto
-                    {
-                        tipo = tipo,
-                        columns = columns
-                    };
+            // 2) Armar columnas (VB6: Select Case rs!Tipo ... Add headers)
+            var columns = BuildColumnsByTipo(tipo, EsAnalisisCredito(req.analisis));
+
+            var resp = new CrdPolizaGridMetaResponseDto
+            {
+                tipo = tipo,
+                columns = columns
+            };
 
             response.Result = resp;
 
@@ -278,26 +278,26 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             Col("VINCULADAS",        GridConstants.Titles.CrdOps,       2000, GridConstants.Align.Center),
                 };
 
-            static IEnumerable<GridColumnDto> PolizaBase(bool esCredito)
-                => new[]
-                {
-            Col("COD_POLIZA", "Pol.Código", 1100, GridConstants.Align.Center),
-            ColumnaRetencionPoliza("ID_SOLICITUD", esCredito),
-                };
+            static IEnumerable<GridColumnDto> PolizaBase()
+            => new[]
+            {
+                Col("COD_POLIZA", "Pol.Código", 1100, GridConstants.Align.Center),
+                Col("CODIGO", "Pol.Retención", 1100, GridConstants.Align.Center),
+            };
 
             // Vehículo: PREN vs PVEH (parámetro mata el copy/paste)
             static IEnumerable<GridColumnDto> Vehiculo(bool incluyeMotorYChasis)
             {
                 var baseVeh = new List<GridColumnDto>
-        {
-            Col("USO", incluyeMotorYChasis ? "Uso del Vehículo" : "Uso", 2000),
-            Col("PLACA", "PLACA REGISTRAL", 2000),
-            Col("ID_PROVISIONAL", "PLACA PROVISIONAL", 2000),
-            Col("MARCA_DESC", "Marca", 2000),
-            Col("MODELO_DESC", "Modelo", 2000),
-            Col("PRESENTACION_DESC", "Presentación", 2000),
-            Col("ANIO", "Año Vehículo", 1000, GridConstants.Align.Center),
-        };
+                {
+                    Col("USO", incluyeMotorYChasis ? "Uso del Vehículo" : "Uso", 2000),
+                    Col("PLACA", "PLACA REGISTRAL", 2000),
+                    Col("ID_PROVISIONAL", "PLACA PROVISIONAL", 2000),
+                    Col("MARCA_DESC", "Marca", 2000),
+                    Col("MODELO_DESC", "Modelo", 2000),
+                    Col("PRESENTACION_DESC", "Presentación", 2000),
+                    Col("ANIO", "Año Vehículo", 1000, GridConstants.Align.Center),
+                };
 
                 if (incluyeMotorYChasis)
                 {
@@ -469,7 +469,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                     .Concat(MontoYMovimiento())
                     .Append(CrdCodigo(GridConstants.Titles.CodLineaCredito))
                     .Append(Col("CREDITO_OPERACION", "# OP CREDITO", 2000, GridConstants.Align.Center))
-                    .Concat(PolizaBase(esCredito))
+                    .Concat(PolizaBase())
                     .Concat(ColumnasRetencionSinOrigen())
                     .Append(CrdMonto())
                     .Append(CrdSaldo())
