@@ -67,7 +67,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 return DbHelper.CreateErrorResponse<CrdPolizaGridMetaResponseDto>("No se pudo determinar el tipo de póliza.");
 
             // 2) Armar columnas (VB6: Select Case rs!Tipo ... Add headers)
-            var columns = BuildColumnsByTipo(tipo, EsAnalisisCredito(req.analisis));
+            var columns = BuildColumnsByTipo(tipo);
 
             var resp = new CrdPolizaGridMetaResponseDto
             {
@@ -150,7 +150,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             if (EsPrendaria(tipo))
                 AgregarPolizaExterna(conn, rows);
 
-            var columns = BuildColumnsByTipo(tipo, EsAnalisisCredito(req.analisis));
+            var columns = BuildColumnsByTipo(tipo);
 
             return DbHelper.CreateOkResponse(new CrdPolizaConsultaResponseDto
             {
@@ -205,10 +205,10 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                     WHERE CEDULA IN @Cedulas";
 
                 foreach (var socio in conn.Query<NombreSocioRow>(
-                    sql, new { Cedulas = lote }, commandTimeout: CommandTimeoutSeconds))
+                    sql, new { Cedulas = lote }, commandTimeout: CommandTimeoutSeconds)
+                    .Where(socio => !string.IsNullOrWhiteSpace(socio.Cedula)))
                 {
-                    if (!string.IsNullOrWhiteSpace(socio.Cedula))
-                        nombres[socio.Cedula.Trim()] = socio.Nombre?.Trim() ?? string.Empty;
+                    nombres[socio.Cedula.Trim()] = socio.Nombre?.Trim() ?? string.Empty;
                 }
             }
 
@@ -262,7 +262,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
         private static bool EsAnalisisCredito(string? analisis)
             => analisis?.StartsWith("C", StringComparison.OrdinalIgnoreCase) == true;
 
-        private static List<GridColumnDto> BuildColumnsByTipo(string tipo, bool esCredito)
+        private static List<GridColumnDto> BuildColumnsByTipo(string tipo)
         {
             static GridColumnDto Col(string field, string title, int width, string align = GridConstants.Align.Left, string? format = null)
                 => new() { field = field, title = title, width = width, align = align, format = format };
