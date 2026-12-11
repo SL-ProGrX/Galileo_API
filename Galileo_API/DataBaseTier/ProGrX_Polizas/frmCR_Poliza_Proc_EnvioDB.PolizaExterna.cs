@@ -58,21 +58,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
         private static GridColumnDto ColumnaSinOrigen(string campo, string titulo)
             => new() { field = "VACIO_" + campo, title = titulo, width = 2000 };
 
-        // Con análisis Crédito los SP no devuelven la operación de retención (ID_SOLICITUD es 0 o la del crédito).
-        private static GridColumnDto ColumnaRetencionPoliza(string campo, bool esCredito)
-            => esCredito
-                ? ColumnaSinOrigen("RETENCION_POLIZA", GridConstants.Titles.NumRetencionPoliza)
-                : new() { field = campo, title = GridConstants.Titles.NumRetencionPoliza, width = 2000, align = GridConstants.Align.Center };
-
         private static GridColumnDto ColumnaDuenoRegistral()
             => ColumnaSinOrigen("DUENO_REGISTRAL", "DUEÑO REGISTRAL (AVALÚO)");
-
-        private static IEnumerable<GridColumnDto> ColumnasRetencionSinOrigen()
-            => new[]
-            {
-                ColumnaSinOrigen("CUOTA_RETENCION", GridConstants.Titles.CuotaRetencion),
-                ColumnaSinOrigen("ESTADO_RETENCION", GridConstants.Titles.EstadoRetencion),
-            };
 
         // En hipotecaria y vida no hay origen para la póliza externa: sus columnas quedan vacías.
         private static IEnumerable<GridColumnDto> ColumnasPolizaExterna()

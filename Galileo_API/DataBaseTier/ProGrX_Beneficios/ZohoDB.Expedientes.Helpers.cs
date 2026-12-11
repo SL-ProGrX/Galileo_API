@@ -9,6 +9,9 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
 {
     public partial class ZohoDB
     {
+        private const string MensajeBeneficioNoEncontrado =
+            "No se encontró un beneficio para los datos del ticket. Revise en Zoho el tipo de desastre, parentesco o reconocimiento...";
+
         private const string ExpedienteActualizarSql = @"UPDATE [dbo].[AFI_BENE_OTORGA_INT]
                     SET [N_EXPEDIENTE] = @nExpediente, [CONSEC] = @consec, COD_BENEFICIO = @codBeneficio,
                         ID_BENEFICIO = @idBeneficio, [ESTADO] = 'S', INCLUIDO_POR = @usuario, INCLUIDO_FECHA = getdate()
@@ -47,7 +50,10 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                 var beneficio = preparacion.Beneficio;
                 if (beneficio is not null)
                 {
-                    mensajeError += AF_Beneficios_Zoho_Beneficio_Persistir(connection, request, preparacion, beneficio);
+                    // Sin código de beneficio no hay expediente que crear.
+                    mensajeError += string.IsNullOrWhiteSpace(preparacion.CodigoBeneficio)
+                        ? MensajeBeneficioNoEncontrado
+                        : AF_Beneficios_Zoho_Beneficio_Persistir(connection, request, preparacion, beneficio);
                 }
 
                 return string.IsNullOrWhiteSpace(mensajeError)
