@@ -406,7 +406,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
             var detalle = new CrPrendaDetalleData
             {
                 color = ObtenerString(valores, "Color"),
-                observaciones = ObtenerString(valores, "Observaciones", "OBSERVACIONES"),
+                observaciones = ObtenerString(valores, "OBSERVACION", "OBSERVACIONES"),
                 chasis_numero = ObtenerString(valores, "CHASIS_NUMERO"),
                 vin_motor = ObtenerString(valores, "VIN_MOTOR"),
                 puertas_numero = ObtenerDecimal(valores, "PUERTAS_NUMERO"),
