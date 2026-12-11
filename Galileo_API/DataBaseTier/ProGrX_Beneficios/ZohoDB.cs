@@ -152,7 +152,12 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                     DepartamentoId = deptoId,
                     FechaInicio = fechaInicio,
                     FechaCorte = fechaCorte
-                });
+                }, out var ticketsError);
+
+                if (ticketsError is not null)
+                {
+                    return DbHelper.ErrorResponse($"No se pudieron obtener los tickets de Zoho Desk: {ticketsError}");
+                }
 
                 var insertados = 0;
                 var actualizados = 0;
@@ -307,7 +312,9 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                                      WHERE ID_ZOHO = @ticket";
                 DbHelper.ExecuteNonQuery(CreatePortalDb(), CodEmpresa, sql, new { usuario, ticket = jsonZoho.ticket });
 
-                return DbHelper.OkResponse("Ticket Guardado");
+                var avisoDocumentos = AdjuntosExpediente_Importar(CodEmpresa, httpClient, ticket, jsonZoho);
+
+                return DbHelper.OkResponse($"Ticket Guardado. {avisoDocumentos}".TrimEnd());
             }
             catch (Exception ex)
             {
