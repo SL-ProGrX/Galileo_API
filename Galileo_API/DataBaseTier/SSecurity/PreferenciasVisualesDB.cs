@@ -1,6 +1,7 @@
 using System.Data;
 using Dapper;
 using Galileo.Models.ERROR;
+using Galileo.Models.Auth;
 using Galileo.Models.Security;
 using Microsoft.Data.SqlClient;
 
@@ -9,10 +10,12 @@ namespace Galileo.DataBaseTier
     public sealed class PreferenciasVisualesDB
     {
         private readonly IConfiguration _config;
+        private readonly string _aplicacion;
 
-        public PreferenciasVisualesDB(IConfiguration config)
+        public PreferenciasVisualesDB(IConfiguration config, bool esSSecurity = false)
         {
             _config = config;
+            _aplicacion = esSSecurity ? AuthApplications.SSecurity : AuthApplications.Galileo;
         }
 
         public ErrorDto<PreferenciasVisualesDto> Obtener(int userId)
@@ -33,7 +36,7 @@ namespace Galileo.DataBaseTier
 
                 response.Result = connection.QueryFirstOrDefault<PreferenciasVisualesDto>(
                     "spSEG_W_GalileoPreferenciasVisuales_Obtener",
-                    new { UserId = userId },
+                    new { UserId = userId, Aplicacion = _aplicacion },
                     commandType: CommandType.StoredProcedure
                 );
 
@@ -61,6 +64,7 @@ namespace Galileo.DataBaseTier
                     new
                     {
                         UserId = userId,
+                        Aplicacion = _aplicacion,
                         preferencias.Preset,
                         preferencias.Primary,
                         preferencias.SurfaceLight,
@@ -106,6 +110,7 @@ namespace Galileo.DataBaseTier
                     new
                     {
                         UserId = userId,
+                        Aplicacion = _aplicacion,
                         preferencias.Preset,
                         preferencias.Primary,
                         preferencias.SurfaceLight,

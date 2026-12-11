@@ -53,9 +53,9 @@ namespace Galileo.BusinessLogic
 
         private readonly PreferenciasVisualesDB _db;
 
-        public PreferenciasVisualesBL(IConfiguration config)
+        public PreferenciasVisualesBL(IConfiguration config, bool esSSecurity = false)
         {
-            _db = new PreferenciasVisualesDB(config);
+            _db = new PreferenciasVisualesDB(config, esSSecurity);
         }
 
         public ErrorDto<PreferenciasVisualesDto> Obtener(int userId)
