@@ -1,4 +1,7 @@
-﻿namespace Galileo_API.Models.ProGrX.Cajas
+﻿using System.Globalization;
+using System.Text.Json.Serialization;
+
+namespace Galileo_API.Models.ProGrX.Cajas
 {
     public class CajasRoeModelDto
     {
@@ -53,7 +56,31 @@
         public string? dir_referencia1 { get; set; }
         public string? telefono_depo { get; set; }
 
-        public DateTime? fecha_nac_const_empr { get; set; }
+        // La vista puede entregar esta fecha como texto (dd/MM/yyyy): se recibe sin
+        // convertir y se expone como fecha con el mismo nombre en la respuesta.
+        [JsonIgnore]
+        public object? fecha_nac_const_empr { get; set; }
+
+        [JsonPropertyName("fecha_nac_const_empr")]
+        public DateTime? fecha_nac_const_empr_fecha => ConvertirFecha(fecha_nac_const_empr);
+
+        private static DateTime? ConvertirFecha(object? valor)
+        {
+            if (valor is DateTime fecha)
+                return fecha;
+
+            var texto = valor?.ToString()?.Trim();
+
+            if (DateTime.TryParseExact(texto, FormatosFechaTexto, CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var exacta))
+                return exacta;
+
+            return DateTime.TryParse(texto, CultureInfo.InvariantCulture, DateTimeStyles.None, out var general)
+                ? general
+                : null;
+        }
+
+        private static readonly string[] FormatosFechaTexto = ["d/M/yyyy", "d/M/yyyy H:mm:ss", "yyyy-MM-dd"];
 
         public string? datos_beneficiario { get; set; }
         public string? num_doc { get; set; }

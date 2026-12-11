@@ -202,7 +202,8 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
         /// <returns></returns>
         public ErrorDto CajasCierre_Preliminar_Aplicar(int CodEmpresa, string Caja, int Apertura, string Usuario)
         {
-            const string sql = @"exec spCajas_CierreCajaMain @Caja, @Apertura, @Usuario";
+            // El último parámetro en 1 indica cierre preliminar (paridad con VB6).
+            const string sql = @"exec spCajas_CierreCajaMain @Caja, @Apertura, @Usuario, 1";
 
             return DbHelper.ExecuteNonQuery(
                 _portalDb,

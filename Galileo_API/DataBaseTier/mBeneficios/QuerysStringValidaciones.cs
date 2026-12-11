@@ -29,22 +29,26 @@ namespace Galileo_API.DataBaseTier.mBeneficios
         public static string PrepararConsulta(string plantilla) =>
             PlaceholderEntreComillas.Replace(plantilla, "$1");
 
-        // Queries "globales" sin categoría (cuando cod_beneficio es null)
+        // Queries "globales" sin categoría (cuando cod_beneficio es null).
+        // Las marcas REGISTRO y PAGO están en AFI_BENE_VALIDA_CATEGORIA: aplica la validación
+        // que alguna categoría tenga activa con esa marca.
         public const string registroP = @"
-        SELECT *
-        FROM AFI_BENE_VALIDACIONES
-        WHERE ESTADO = 1
-          AND TIPO = 'P'
-          AND REGISTRO = 1
-        ORDER BY PRIORIDAD ASC";
+        SELECT abv.*
+        FROM AFI_BENE_VALIDACIONES abv
+        WHERE abv.ESTADO = 1
+          AND abv.TIPO = 'P'
+          AND EXISTS (SELECT 1 FROM AFI_BENE_VALIDA_CATEGORIA c
+                       WHERE c.COD_VAL = abv.COD_VAL AND c.ESTADO = 1 AND c.REGISTRO = 1)
+        ORDER BY abv.PRIORIDAD ASC";
 
         public const string pagoP = @"
-        SELECT *
-        FROM AFI_BENE_VALIDACIONES
-        WHERE ESTADO = 1
-          AND PAGO = 1
-          AND TIPO = 'P'
-        ORDER BY PRIORIDAD ASC";
+        SELECT abv.*
+        FROM AFI_BENE_VALIDACIONES abv
+        WHERE abv.ESTADO = 1
+          AND abv.TIPO = 'P'
+          AND EXISTS (SELECT 1 FROM AFI_BENE_VALIDA_CATEGORIA c
+                       WHERE c.COD_VAL = abv.COD_VAL AND c.ESTADO = 1 AND c.PAGO = 1)
+        ORDER BY abv.PRIORIDAD ASC";
 
         /// <summary>
         /// Resuelve la query principal según: tipo, col (REGISTRO/PAGO) y si hay cod_beneficio.

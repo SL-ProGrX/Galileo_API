@@ -1,5 +1,4 @@
-﻿using System.Data;
-using Dapper;
+﻿using Dapper;
 using Galileo.DataBaseTier;
 using Galileo.Models;
 using Galileo.Models.ERROR;
@@ -13,7 +12,6 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
         private const int CommandTimeoutSeconds = 360;
 
         private const string CampoPolOperacion = "POL_OPERACION";
-        private const string CampoNumRetencion = "NUM_RETENCION";
 
         private readonly PortalDB _portalDb;
 
@@ -45,7 +43,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
         /// <param name="CodEmpresa"></param>
         /// <param name="req"></param>
         /// <returns></returns>
-        public ErrorDto<CrdPolizaGridMetaResponseDto> Crd_PolizasProcEnvio_GridMeta_Obtener(int CodEmpresa, CrdPolizaGridMetaRequestDto req)
+        public ErrorDto<CrdPolizaGridMetaResponseDto> Crd_PolizasProcEnvio_GridMeta_Obtener(int CodEmpresa,CrdPolizaGridMetaRequestDto req)
         {
             using var conn = DbHelper.OpenConnection(_portalDb, CodEmpresa);
 
@@ -56,24 +54,24 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             {
                 return DbHelper.CreateErrorResponse<CrdPolizaGridMetaResponseDto>("Debe indicar el código de la póliza.");
             }
+                        
+                    var tipo = conn.ExecuteScalar<string>(
+                        "exec spPolizas_Tipo_Aplicacion @cod_poliza",
+                        new { cod_poliza = codPoliza }
+                    ) ?? "";
 
-            var tipo = conn.ExecuteScalar<string>(
-                "exec spPolizas_Tipo_Aplicacion @cod_poliza",
-                new { cod_poliza = codPoliza }
-            ) ?? "";
+                    tipo = tipo.Trim().ToUpperInvariant();
+                    if (string.IsNullOrWhiteSpace(tipo))
+                        return DbHelper.CreateErrorResponse<CrdPolizaGridMetaResponseDto>("No se pudo determinar el tipo de póliza.");
 
-            tipo = tipo.Trim().ToUpperInvariant();
-            if (string.IsNullOrWhiteSpace(tipo))
-                return DbHelper.CreateErrorResponse<CrdPolizaGridMetaResponseDto>("No se pudo determinar el tipo de póliza.");
+                    // 2) Armar columnas (VB6: Select Case rs!Tipo ... Add headers)
+                    var columns = BuildColumnsByTipo(tipo);
 
-            // 2) Armar columnas (VB6: Select Case rs!Tipo ... Add headers)
-            var columns = BuildColumnsByTipo(tipo);
-
-            var resp = new CrdPolizaGridMetaResponseDto
-            {
-                tipo = tipo,
-                columns = columns
-            };
+                    var resp = new CrdPolizaGridMetaResponseDto
+                    {
+                        tipo = tipo,
+                        columns = columns
+                    };
 
             response.Result = resp;
 
@@ -144,11 +142,13 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 .ToList();
 
             AgregarPolOperacion(rows);
-            if (tipo is "PPC" or "HVID" or "PVID" or "PINC" or "PINCC")
-                CompletarNombreSocio(conn, rows);
+            CompletarNombreSocio(conn, rows);
 
             if (EsPrendaria(tipo))
                 AgregarPolizaExterna(conn, rows);
+
+            if (EsPrendaria(tipo) || tipo is "HVID" or "PVID")
+                AgregarDatosRetencion(conn, rows, codPoliza);
 
             var columns = BuildColumnsByTipo(tipo);
 
@@ -163,77 +163,16 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
 
 
         /// <summary>
-        /// Vida muestra ID_SOLICITUD en Referencia y Pol Operación (VB6) y en # RETENCION POLIZA (SL-431).
-        /// La grilla exige un campo por columna, por eso se duplica el valor con otras llaves.
+        /// Vida muestra ID_SOLICITUD en Referencia y Pol Operación (VB6).
+        /// La grilla exige un campo por columna, por eso se duplica el valor con otra llave.
         /// </summary>
         private static void AgregarPolOperacion(List<Dictionary<string, object?>> rows)
         {
             foreach (var row in rows)
             {
-                if (!row.TryGetValue("ID_SOLICITUD", out var operacion))
-                    continue;
-
-                row[CampoPolOperacion] = operacion;
-                row[CampoNumRetencion] = operacion;
+                if (row.TryGetValue("ID_SOLICITUD", out var operacion))
+                    row[CampoPolOperacion] = operacion;
             }
-        }
-
-        /// <summary>
-        /// Recupera los nombres de pila completos cuando el SP devuelve NOMBRE_1 truncado.
-        /// Se consulta por lotes para no superar el límite de parámetros de SQL Server.
-        /// </summary>
-        private static void CompletarNombreSocio(
-            IDbConnection conn,
-            List<Dictionary<string, object?>> rows)
-        {
-            var cedulas = rows
-                .Select(row => row.TryGetValue("CEDULA", out var valor)
-                    ? Convert.ToString(valor)?.Trim()
-                    : null)
-                .Where(cedula => !string.IsNullOrWhiteSpace(cedula))
-                .Select(cedula => cedula!)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-
-            var nombres = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var lote in cedulas.Chunk(500))
-            {
-                const string sql = @"
-                    SELECT CEDULA AS Cedula, NOMBREv2 AS Nombre
-                    FROM SOCIOS
-                    WHERE CEDULA IN @Cedulas";
-
-                foreach (var socio in conn.Query<NombreSocioRow>(
-                    sql, new { Cedulas = lote }, commandTimeout: CommandTimeoutSeconds)
-                    .Where(socio => !string.IsNullOrWhiteSpace(socio.Cedula)))
-                {
-                    nombres[socio.Cedula.Trim()] = socio.Nombre?.Trim() ?? string.Empty;
-                }
-            }
-
-            foreach (var row in rows)
-            {
-                var cedula = row.TryGetValue("CEDULA", out var valor)
-                    ? Convert.ToString(valor)?.Trim() ?? string.Empty
-                    : string.Empty;
-
-                var nombreRespaldo = row.TryGetValue("NOMBRE_COMPLETO", out var completo)
-                    ? Convert.ToString(completo)?.Trim() ?? string.Empty
-                    : string.Empty;
-
-                row["NOMBRE"] =
-                    nombres.TryGetValue(cedula, out var nombre)
-                    && !string.IsNullOrWhiteSpace(nombre)
-                        ? nombre
-                        : nombreRespaldo;
-            }
-        }
-
-        private sealed class NombreSocioRow
-        {
-            public string Cedula { get; set; } = string.Empty;
-            public string? Nombre { get; set; }
         }
 
         private static string BuildSqlByTipo(string tipo, string analisis)
@@ -298,7 +237,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             Col(GridConstants.Fields.Cedula, GridConstants.Titles.Cedula, 2000),
             Col("APELLIDO_1", "Apellido 1", 2000),
             Col("APELLIDO_2", "Apellido 2", 2000),
-            Col("NOMBRE", "Nombre", 4000),
+            Col("NOMBRE_1", "Nombre 1", 2000),
+            Col("NOMBRE_2", "Nombre 2", 2000),
                 };
 
             static IEnumerable<GridColumnDto> Demografia(int fechaWidth, bool incluyeEdad)
@@ -339,29 +279,30 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 };
 
             static IEnumerable<GridColumnDto> PolizaBase()
-            => new[]
-            {
-                Col("COD_POLIZA", "Pol.Código", 1100, GridConstants.Align.Center),
-                Col("CODIGO", "Pol.Retención", 1100, GridConstants.Align.Center),
-            };
+                => new[]
+                {
+            Col("COD_POLIZA", "Pol.Código", 1100, GridConstants.Align.Center),
+            ColumnaRetencionPoliza(),
+                };
 
             // Vehículo: PREN vs PVEH (parámetro mata el copy/paste)
             static IEnumerable<GridColumnDto> Vehiculo(bool incluyeMotorYChasis)
             {
                 var baseVeh = new List<GridColumnDto>
-                {
-                    Col("USO", incluyeMotorYChasis ? "Uso del Vehículo" : "Uso", 2000),
-                    Col("PLACA", "PLACA REGISTRAL", 2000),
-                    Col("ID_PROVISIONAL", "PLACA PROVISIONAL", 2000),
-                    Col("MARCA_DESC", "Marca", 2000),
-                    Col("MODELO_DESC", "Modelo", 2000),
-                    Col("PRESENTACION_DESC", "Presentación", 2000),
-                    Col("ANIO", "Año Vehículo", 1000, GridConstants.Align.Center),
-                };
+        {
+            Col("USO", incluyeMotorYChasis ? "Uso del Vehículo" : "Uso", 2000),
+            Col("PLACA", "PLACA REGISTRAL", 2000),
+            Col("ID_PROVISIONAL", "PLACA PROVISIONAL", 2000),
+            Col("MARCA_DESC", "Marca", 2000),
+            Col("MODELO_DESC", "Modelo", 2000),
+            Col("PRESENTACION_DESC", "Presentación", 2000),
+            Col("ANIO", "Año Vehículo", 1000, GridConstants.Align.Center),
+        };
 
                 if (incluyeMotorYChasis)
                 {
-                    baseVeh.Add(Col("VIN_MOTOR", "Motor CC", 2000));
+                    baseVeh.Add(Col("VIN_MOTOR", "VIN", 2000));
+                    baseVeh.Add(Col("CILINDRAJE", "Cilindraje (CC)", 2000, GridConstants.Align.Right, GridConstants.Formats.Numeric2));
                     baseVeh.Add(Col("CHASIS_NUMERO", "Chasis", 3000));
                 }
 
@@ -394,7 +335,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             Col("Cedula", "Cédula", 2000),
             Col("APELLIDO_1", "Apellido 1", 2000),
             Col("APELLIDO_2", "Apellido 2", 2000),
-            Col("NOMBRE", "Nombre", 4000),
+            Col("NOMBRE_1", "Nombre 1", 2000),
+            Col("NOMBRE_2", "Nombre 2", 2000),
 
             Col("MONTO_ASEGURADO_01", GridConstants.Titles.MontoAsegurado, 2000, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
 
@@ -427,9 +369,10 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 .Concat(new[]
                 {
             Col("cod_poliza", "Pol.Código", 1500, GridConstants.Align.Center),
-            Col("CODIGO", "Pol.Retención", 1500, GridConstants.Align.Center),
-            Col("CREDITO_OPERACION", "CRD.Operación", 2000, GridConstants.Align.Center),
-                });
+            ColumnaRetencionPoliza(),
+                })
+                .Concat(ColumnasRetencion())
+                .Concat(ColumnasPolizaExterna());
 
             // ============================================================
             // FACTORIES por tipo (cada uno sólo compone bloques)
@@ -495,42 +438,44 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 Col(GridConstants.Fields.Movimiento, "Tipo", 2000),
 
                 CrdCodigo(),
-                Col("ID_SOLICITUD", "No. Operación", 2000),
+                Col("CREDITO_OPERACION", "No. Operación", 2000),
                     })
                     .Concat(CrdEstadoYOps())
                     .Concat(new[]
                     {
                 Col("COD_POLIZA", "Cod.Póliza", 1100, GridConstants.Align.Center),
                 Col("CODIGO", "Cod.Retención", 1100, GridConstants.Align.Center),
-                Col("CREDITO_OPERACION", "CRD.Operación", 2000, GridConstants.Align.Center),
-                    });
+                Col("ID_SOLICITUD", GridConstants.Titles.CrdOperacion, 2000, GridConstants.Align.Center),
+                Col("CUOTA", GridConstants.Titles.CuotaRetencion, 1800, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
+                Col("ESTADO", GridConstants.Titles.EstadoRetencion, 1800, GridConstants.Align.Center),
+                    })
+                    .Append(ColumnaDuenoRegistral())
+                    .Concat(ColumnasPolizaExterna());
 
             Map["PINCC"] = () => Map["PINC"]();
 
             Map["HVID"] = () => HvidBase();
             Map["PVID"] = () => Map["HVID"]();
 
-            // PREN (equipo médico) y PVEH (vehículo).
+            // PREN (equipo médico) y PVEH (vehículo) comparten composición.
             static IEnumerable<GridColumnDto> Prendaria(bool esVehiculo)
-                => new[]
-                {
-                    Col(GridConstants.Fields.Cedula, GridConstants.Titles.Cedula, 2000),
-                    Col(GridConstants.Fields.NombreCompleto, "Asegurado", 4000),
-                }
-                .Concat(Demografia(2500, incluyeEdad: false))
-                .Append(Col("CREDITO_FECHA", GridConstants.Titles.FechaEmision,
-                    2000, GridConstants.Align.Center, GridConstants.Formats.DateYMD))
-                .Concat(Contacto())
-                .Concat(Vehiculo(esVehiculo))
-                .Concat(MontoYMovimiento())
-                .Concat(PolizaBase())
-                .Append(Col("ID_SOLICITUD", "Pol.Operación", 1100, GridConstants.Align.Center))
-                .Append(Col("CREDITO_OPERACION", "CRD.Operación", 2000, GridConstants.Align.Center))
-                .Append(CrdCodigo())
-                .Append(CrdMonto())
-                .Append(CrdSaldo())
-                .Concat(CrdEstadoYOps())
-                .Concat(ColumnasPolizaExterna());
+                => PersonaCedula()
+                    .Append(Col(GridConstants.Fields.NombreCompleto, "Asegurado", 4000))
+                    .Concat(Demografia(2500, incluyeEdad: false))
+                    .Append(Col("CREDITO_FECHA", GridConstants.Titles.FechaEmision, 2000, GridConstants.Align.Center, GridConstants.Formats.DateYMD))
+                    .Append(ColumnaSinOrigen("FECHA_VENCIMIENTO", GridConstants.Titles.FechaVencimiento))
+                    .Concat(Contacto())
+                    .Concat(Vehiculo(esVehiculo))
+                    .Concat(MontoYMovimiento())
+                    .Append(CrdCodigo(GridConstants.Titles.CodLineaCredito))
+                    .Append(Col("CREDITO_OPERACION", "# OP CREDITO", 2000, GridConstants.Align.Center))
+                    .Concat(PolizaBase())
+                    .Concat(ColumnasRetencion())
+                    .Append(CrdMonto())
+                    .Append(CrdSaldo())
+                    .Concat(CrdEstadoYOps())
+                    .Append(ColumnaDuenoRegistral())
+                    .Concat(ColumnasPolizaExterna());
 
             Map["PREN"] = () => Prendaria(esVehiculo: false);
             Map["PVEH"] = () => Prendaria(esVehiculo: true);
