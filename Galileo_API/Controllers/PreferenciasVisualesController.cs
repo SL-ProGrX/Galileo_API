@@ -23,7 +23,7 @@ namespace Galileo.Controllers
         [HttpGet("Obtener")]
         public ActionResult<ErrorDto<PreferenciasVisualesDto>> Obtener()
         {
-            if (!EsAplicacionGalileo())
+            if (!TryObtenerAplicacion(out var esSSecurity))
             {
                 return Forbid();
             }
@@ -34,7 +34,7 @@ namespace Galileo.Controllers
                 return Unauthorized();
             }
 
-            return Ok(new PreferenciasVisualesBL(_config).Obtener(userId.Value));
+            return Ok(new PreferenciasVisualesBL(_config, esSSecurity).Obtener(userId.Value));
         }
 
         [HttpPost("Guardar")]
@@ -42,7 +42,7 @@ namespace Galileo.Controllers
         public ActionResult<ErrorDto> Guardar(
             [FromBody] PreferenciasVisualesDto request)
         {
-            if (!EsAplicacionGalileo())
+            if (!TryObtenerAplicacion(out var esSSecurity))
             {
                 return Forbid();
             }
@@ -53,7 +53,7 @@ namespace Galileo.Controllers
                 return Unauthorized();
             }
 
-            return Ok(new PreferenciasVisualesBL(_config).Guardar(
+            return Ok(new PreferenciasVisualesBL(_config, esSSecurity).Guardar(
                 userId.Value,
                 request));
         }
@@ -62,7 +62,7 @@ namespace Galileo.Controllers
         [ValidateAntiForgeryToken]
         public ActionResult<ErrorDto> GuardarInicial([FromBody] PreferenciasVisualesDto request)
         {
-            if (!EsAplicacionGalileo())
+            if (!TryObtenerAplicacion(out var esSSecurity))
             {
                 return Forbid();
             }
@@ -73,13 +73,19 @@ namespace Galileo.Controllers
                 return Unauthorized();
             }
 
-            return Ok(new PreferenciasVisualesBL(_config).GuardarInicial(userId.Value, request));
+            return Ok(new PreferenciasVisualesBL(_config, esSSecurity).GuardarInicial(userId.Value, request));
         }
 
-        private bool EsAplicacionGalileo()
+        private bool TryObtenerAplicacion(out bool esSSecurity)
         {
-            return string.Equals(
-                User.FindFirst("app")?.Value,
+            var aplicacion = User.FindFirst("app")?.Value;
+            esSSecurity = string.Equals(
+                aplicacion,
+                AuthApplications.SSecurity,
+                StringComparison.OrdinalIgnoreCase);
+
+            return esSSecurity || string.Equals(
+                aplicacion,
                 AuthApplications.Galileo,
                 StringComparison.OrdinalIgnoreCase);
         }
