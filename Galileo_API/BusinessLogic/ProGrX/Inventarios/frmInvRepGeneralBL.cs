@@ -44,6 +44,12 @@ namespace Galileo.BusinessLogic
             return _db.INV_RepGeneral_Lineas_Obtener(CodEmpresa);
         }
 
+        public ErrorDto<List<DropDownListaGenericaModel>>
+            INV_RepGeneral_ResponsablesActivos_Obtener(int CodEmpresa)
+        {
+            return _db.INV_RepGeneral_ResponsablesActivos_Obtener(CodEmpresa);
+        }
+
         public ErrorDto<List<CprUensLista>>
             INV_RepGeneral_Uens_Obtener(int CodEmpresa, string usuario)
         {

@@ -228,6 +228,42 @@ namespace Galileo.DataBaseTier
         }
 
         /// <summary>
+        /// Obtiene los responsables con activos registrados.
+        /// </summary>
+        /// <param name="CodEmpresa">Código de la empresa.</param>
+        /// <returns>Listado de responsables de activos.</returns>
+        public ErrorDto<List<DropDownListaGenericaModel>>
+            INV_RepGeneral_ResponsablesActivos_Obtener(int CodEmpresa)
+        {
+            var validacion =
+                INV_RepGeneral_Empresa_Validar<DropDownListaGenericaModel>(
+                    CodEmpresa);
+
+            if (validacion is not null)
+            {
+                return validacion;
+            }
+
+            const string query = """
+                SELECT
+                    RTRIM(CA.ID_RESPONSABLE) AS item,
+                    ISNULL(MAX(RTRIM(AP.Nombre)), RTRIM(CA.ID_RESPONSABLE))
+                        AS descripcion
+                FROM PV_CONTROL_ACTIVOS CA
+                LEFT JOIN Activos_Personas AP
+                    ON RTRIM(AP.Identificacion) = RTRIM(CA.ID_RESPONSABLE)
+                WHERE ISNULL(RTRIM(CA.ID_RESPONSABLE), '') NOT IN ('', '0')
+                GROUP BY RTRIM(CA.ID_RESPONSABLE)
+                ORDER BY descripcion
+                """;
+
+            return DbHelper.ExecuteListQuery<DropDownListaGenericaModel>(
+                _portalDb,
+                CodEmpresa,
+                query);
+        }
+
+        /// <summary>
         /// Valida el código de empresa recibido.
         /// </summary>
         /// <typeparam name="T">Tipo contenido por la respuesta.</typeparam>
