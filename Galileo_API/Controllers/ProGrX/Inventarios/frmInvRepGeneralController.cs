@@ -54,6 +54,13 @@ namespace Galileo.Controllers
             return _bl.INV_RepGeneral_Lineas_Obtener(CodEmpresa);
         }
 
+        [HttpGet("INV_RepGeneral_ResponsablesActivos_Obtener")]
+        public ErrorDto<List<DropDownListaGenericaModel>>
+            INV_RepGeneral_ResponsablesActivos_Obtener(int CodEmpresa)
+        {
+            return _bl.INV_RepGeneral_ResponsablesActivos_Obtener(CodEmpresa);
+        }
+
         [HttpGet("INV_RepGeneral_Uens_Obtener")]
         public ErrorDto<List<CprUensLista>>
             INV_RepGeneral_Uens_Obtener(int CodEmpresa, string usuario)

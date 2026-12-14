@@ -790,7 +790,7 @@ namespace Galileo.DataBaseTier
             if (!UnidadExiste(ctx.Connection, ctx.CodContab, linea.unidad))
                 sb.AppendLine($"La linea {row} contine una unidad incorrecta {linea.unidad}");
 
-            if (!CentroCostoExiste(ctx.Connection, ctx.CodContab, linea.unidad))
+            if (!CentroCostoExiste(ctx.Connection, ctx.CodContab, ctx.CodModelo, linea.unidad, linea.cc))
                 sb.AppendLine($"La linea {row} contine un centro de costo incorrecto {linea.cc}");
 
             if (sb.Length > 0)
@@ -867,21 +867,17 @@ namespace Galileo.DataBaseTier
             return count > 0;
         }
 
-        private bool CentroCostoExiste(SqlConnection connection, int codContab, string unidad)
+        // Mismo origen que spPres_Modelo_Unidades_CC: el CC debe existir y tener presupuesto en el modelo/unidad.
+        private bool CentroCostoExiste(SqlConnection connection, int codContab, string codModelo, string unidad, string centroCosto)
         {
             const string CentroCostoExisteQuery = @"
-                SELECT COUNT(*) 
-                FROM CNTX_UNIDADES_CC 
-                WHERE COD_UNIDAD = @unidad 
-                  AND COD_CONTABILIDAD = @contabilidad";
+                SELECT COUNT(*) FROM PRES_PRESUPUESTO P
+                INNER JOIN CNTX_CENTRO_COSTOS CC ON CC.COD_CONTABILIDAD = P.COD_CONTABILIDAD AND CC.COD_CENTRO_COSTO = P.COD_CENTRO_COSTO
+                WHERE P.COD_CONTABILIDAD = @contabilidad AND P.COD_MODELO = @modelo
+                  AND P.COD_UNIDAD = @unidad AND P.COD_CENTRO_COSTO = @centroCosto";
 
-            int count = connection.Query<int>(
-                CentroCostoExisteQuery,
-                new
-                {
-                    unidad,
-                    contabilidad = codContab
-                }).FirstOrDefault();
+            int count = connection.Query<int>(CentroCostoExisteQuery,
+                new { unidad, centroCosto, modelo = codModelo, contabilidad = codContab }).FirstOrDefault();
 
             return count > 0;
         }
