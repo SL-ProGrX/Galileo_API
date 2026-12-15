@@ -114,7 +114,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             string sql;
             try
             {
-                sql = BuildSqlByTipo(tipo, req.analisis);
+                sql = BuildSqlByTipo(tipo, req.analisis, codPoliza);
             }
             catch (Exception ex)
             {
@@ -175,7 +175,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             }
         }
 
-        private static string BuildSqlByTipo(string tipo, string analisis)
+        private static string BuildSqlByTipo(string tipo, string analisis, string codPoliza)
         {
             bool esCredito = EsAnalisisCredito(analisis);
 
@@ -183,11 +183,14 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             {
                 "PPC" => "exec spPoliza_PPC_Cierre @Poliza, @Corte",
 
-                "HVID" or "PVID" =>
-                    esCredito
-                        ? "exec spPoliza_Sicama @Poliza, @Corte"
-                        : "exec spPoliza_Sicama_Retencion @Poliza, @Corte",
+                "HVID" when esCredito &&
+                            string.Equals(codPoliza, "CPV1", StringComparison.OrdinalIgnoreCase) =>
+                    "exec dbo.spPoliza_Sicama_CPV1_Credito_Detalle @Poliza, @Corte",
 
+                "HVID" or "PVID" => esCredito
+                    ? "exec spPoliza_Sicama @Poliza, @Corte"
+                    : "exec spPoliza_Sicama_Retencion @Poliza, @Corte",
+                        
                 "PREN" =>
                     esCredito
                         ? "exec spPoliza_Prendas_Cierre @Poliza, @Corte"
