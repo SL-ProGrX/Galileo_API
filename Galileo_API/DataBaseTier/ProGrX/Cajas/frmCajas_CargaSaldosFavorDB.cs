@@ -3,6 +3,7 @@ using Galileo.DataBaseTier;
 using Galileo.Models;
 using Galileo.Models.ERROR;
 using Galileo_API.Models.ProGrX.Cajas;
+using Microsoft.Data.SqlClient;
 using System.Text;
 using System.Xml.Linq;
 
@@ -622,6 +623,35 @@ OFFSET @Pagina ROWS FETCH NEXT @Paginacion ROWS ONLY;",
         }
 
         /// <summary>
+        /// Impide liquidar dos veces un mismo saldo a favor: bloquea el registro, valida que
+        /// conserve saldo y ejecuta la liquidación en la misma transacción. Los SP no lo validan.
+        /// </summary>
+        private static T EjecutarConSaldoBloqueado<T>(
+            SqlConnection conn,
+            int? idSaldoFavor,
+            Func<SqlTransaction, T> liquidar)
+        {
+            const string sql = @"
+                SELECT SALDO
+                FROM CAJAS_SALDO_FAVOR WITH (UPDLOCK)
+                WHERE LINEA = @IdSaldoFavor;";
+
+            conn.Open();
+            using var transaction = conn.BeginTransaction();
+
+            var saldo = conn.QueryFirstOrDefault<decimal?>(sql, new { IdSaldoFavor = idSaldoFavor }, transaction);
+            if (saldo is null || saldo <= 0)
+            {
+                throw new InvalidOperationException(
+                    $"El saldo a favor Id {idSaldoFavor} no tiene saldo disponible para liquidar.");
+            }
+
+            var resultado = liquidar(transaction);
+            transaction.Commit();
+            return resultado;
+        }
+
+        /// <summary>
         /// Ejecuta el SP de liquidación de saldo a favor según el método indicado.
         /// </summary>
         /// <param name="param">Parámetros: CodEmpresa, Metodo, Linea, Usuario.</param>
@@ -665,8 +695,11 @@ OFFSET @Pagina ROWS FETCH NEXT @Paginacion ROWS ONLY;",
                         Usuario = param.Usuario
                     };
 
-                    conn.Execute(spName, parameters, commandType: System.Data.CommandType.StoredProcedure);
-                    return true;
+                    return EjecutarConSaldoBloqueado(conn, param.Linea, transaction =>
+                    {
+                        conn.Execute(spName, parameters, transaction, commandType: System.Data.CommandType.StoredProcedure);
+                        return true;
+                    });
                 });
             }
             catch (Exception ex)
@@ -733,16 +766,18 @@ OFFSET @Pagina ROWS FETCH NEXT @Paginacion ROWS ONLY;",
 
                 var spParams = new
                 {
-                    Linea = param.Linea,
+                    IdSaldoFavor = param.Linea,
                     Usuario = param.Usuario.Trim(),
                     Caja = param.Caja.Trim(),
                     Apertura = param.Apertura
                 };
 
-                var row = conn.QueryFirstOrDefault<dynamic>(
-                    spName,
-                    spParams,
-                    commandType: System.Data.CommandType.StoredProcedure);
+                var row = EjecutarConSaldoBloqueado(conn, param.Linea, transaction =>
+                    conn.QueryFirstOrDefault<dynamic>(
+                        spName,
+                        spParams,
+                        transaction,
+                        commandType: System.Data.CommandType.StoredProcedure));
 
                 var result = new CajasTransacSFLiqLiquidarResult
                 {
