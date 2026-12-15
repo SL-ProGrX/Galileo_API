@@ -49,7 +49,6 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
         ///   - encabezado.edad_aplica / edad_justificacion (query aparte sobre
         ///     APL_JUSTIFICACION_EDAD/JUSTIFICACION_EDAD)
         ///   - estado.tiene_alerta / mensaje_alerta (no se encontró origen confirmado en el .frm)
-        ///   - credito.contrato (cboFondoContrato no se restaura en sbLigarDatos)
         ///   - credito.respaldo / cph: en VB6 "Respaldo" es solo un Label junto a cboGarantia,
         ///     no hay un combo propio con ese nombre; y el Angular actual espera una estructura
         ///     ("respaldo_options" embebido por garantía) que no existe en ningún lado del VB6
@@ -126,6 +125,21 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     ? GetDecimal(row, "PTS_EXTRA_FRAP")
                     : GetDecimal(row, "PTS_EXTRA_FAP");
                 var credito = ConstruirCredito(row, datosPersona.FrecuenciaPago);
+                if (!string.IsNullOrWhiteSpace(credito.garantia_fondo))
+                {
+                    var contrato = row.ContainsKey("GARANTIA_FND_CONTRATO")
+                        ? GetInt(row, "GARANTIA_FND_CONTRATO")
+                        : connection.QueryFirstOrDefault<int?>(
+                            @"SELECT GARANTIA_FND_CONTRATO
+                              FROM dbo.CRD_PREA_PREANALISIS
+                              WHERE COD_PREANALISIS = @CodPreanalisis",
+                            new { CodPreanalisis = codPreanalisis }) ?? 0;
+
+                    if (contrato > 0)
+                    {
+                        credito.contrato = contrato.ToString();
+                    }
+                }
                 var edadPlazo = CalcularEdadPlazo(
                     new EdadPlazoDatos(
                         GetDateTime(row, "fecha_nacimiento"),
