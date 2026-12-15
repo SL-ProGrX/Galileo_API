@@ -29,7 +29,7 @@ namespace Galileo.DataBaseTier
                     FROM dbo.Telefonos T
                     WHERE Cedula = @Cedula;";
 
-        private const string SqlValidarTelefono = @"
+        internal const string SqlValidarTelefono = @"
                     IF @IndPrincipal = 1
                        AND NOT EXISTS
                        (
