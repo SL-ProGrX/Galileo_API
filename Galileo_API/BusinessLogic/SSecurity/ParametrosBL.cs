@@ -18,9 +18,9 @@ namespace Galileo.BusinessLogic
             return new ParametrosDB(_config).Parametros_Obtener();
         }
 
-        public ErrorDto Parametros_Insertar(ParametrosDto request)
+        public ErrorDto Parametros_Insertar(ParametrosDto request, string actor)
         {
-            return new ParametrosDB(_config).Parametros_Insertar(request);
+            return new ParametrosDB(_config).Parametros_Insertar(request, actor);
         }
     }
 }

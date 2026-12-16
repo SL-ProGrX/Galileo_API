@@ -40,9 +40,9 @@ namespace Galileo.BusinessLogic
             return UsuariosDB.UsuarioConsultar(paramUsuario, codEmpresa, AdminView, DirGlobal);
         }
 
-        public ErrorDto UsuarioGuardarActualizar(UsuarioModel usuarioDto, bool adminView, bool dirGlobal)
+        public ErrorDto UsuarioGuardarActualizar(UsuarioModel usuarioDto, bool adminView, bool dirGlobal, bool adminPortal)
         {
-            return UsuariosDB.UsuarioGuardarActualizar(usuarioDto, adminView, dirGlobal);
+            return UsuariosDB.UsuarioGuardarActualizar(usuarioDto, adminView, dirGlobal, adminPortal);
         }
 
         public ErrorDto<List<UsuarioClienteDto>> UsuarioClientesConsultar(string nombreUsuario)

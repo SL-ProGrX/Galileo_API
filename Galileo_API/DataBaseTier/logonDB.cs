@@ -2,6 +2,7 @@
 using Microsoft.Data.SqlClient;
 using Galileo.Models;
 using Galileo.Models.ERROR;
+using Galileo.Models.Security;
 using System.Data;
 using System.Security.Cryptography;
 
@@ -175,6 +176,15 @@ namespace Galileo.DataBaseTier
                 "[sp2FA_Usuario_Cfg]",
                 new { Usuario = usuario },
                 commandType: CommandType.StoredProcedure) ?? new TfaData();
+        }
+
+        public TfaData TFA_Efectivo_Load(string usuario)
+        {
+            using var connection = new SqlConnection(_config.GetConnectionString(connectionStringName));
+            var politica = connection.QuerySingleOrDefault<ParametrosDto>(
+                "SELECT TFA_IND, TFA_METODO FROM dbo.US_PARAMETROS")
+                ?? throw new InvalidOperationException("No fue posible consultar la política general de 2FA.");
+            return Galileo.BusinessLogic.Auth.MfaPolicy.ApplyGlobal(TFA_Data_Load(usuario), politica);
         }
 
         public async Task<ErrorDto> TFA_Codigo_EnviarMAIL(

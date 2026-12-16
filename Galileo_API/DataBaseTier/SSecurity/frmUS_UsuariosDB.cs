@@ -4,6 +4,7 @@ using Galileo.Models;
 using Galileo.Models.ERROR;
 using Galileo.Models.Security;
 using System.Data;
+using Galileo.BusinessLogic.Auth;
 
 namespace Galileo.DataBaseTier
 {
@@ -73,7 +74,7 @@ namespace Galileo.DataBaseTier
         /// </summary>
         /// <param name="usuarioDto"></param>
         /// <returns></returns>
-        public ErrorDto UsuarioGuardarActualizar(UsuarioModel usuarioDto, bool adminView, bool dirGlobal)
+        public ErrorDto UsuarioGuardarActualizar(UsuarioModel usuarioDto, bool adminView, bool dirGlobal, bool adminPortal)
         {
             ErrorDto resp = new ErrorDto();
             try
@@ -83,6 +84,31 @@ namespace Galileo.DataBaseTier
                     connection.Open();
                     using var transaction = connection.BeginTransaction();
                     var departamento = ValidarDepartamentoUsuario(connection, transaction, usuarioDto, adminView, dirGlobal);
+                    var politicaGeneral = connection.QuerySingleOrDefault<bool?>(
+                        "SELECT ISNULL(TFA_IND, 0) FROM dbo.US_PARAMETROS WITH (UPDLOCK, HOLDLOCK)",
+                        transaction: transaction)
+                        ?? throw new InvalidOperationException("No fue posible consultar la política general de 2FA.");
+                    if (!MfaPolicy.CanEditIndividual(adminPortal, politicaGeneral) || usuarioDto.tfa_ind is null)
+                    {
+                        if (usuarioDto.ModoEdicion == true)
+                        {
+                            var actual = connection.QuerySingle<UsuarioModel>(
+                                "SELECT TFA_IND AS tfa_ind, TFA_METODO AS tfa_metodo FROM dbo.US_USUARIOS WHERE UserID = @UserId",
+                                new { usuarioDto.UserId }, transaction);
+                            usuarioDto.tfa_ind = actual.tfa_ind;
+                            usuarioDto.tfa_metodo = actual.tfa_metodo;
+                        }
+                        else
+                        {
+                            usuarioDto.tfa_ind = false;
+                            usuarioDto.tfa_metodo = "MAIL";
+                        }
+                    }
+                    else if (usuarioDto.tfa_ind == true &&
+                        !string.Equals(usuarioDto.tfa_metodo?.Trim(), "MAIL", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException("El único método de 2FA disponible es MAIL.");
+                    }
                     var procedure = "[spPGX_W_Usuario_Guardar_Actualizar]";
 
                     var parameters = new DynamicParameters();

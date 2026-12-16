@@ -81,7 +81,8 @@ namespace Galileo.Controllers
                 usuarioModel.Maquina = HttpContext.GetClientIpForAudit();
                 return Ok(UsuariosBL.UsuarioGuardarActualizar(usuarioModel,
                     permissions.Admin_Portal || permissions.Rol_AdminView,
-                    permissions.Admin_Portal || permissions.Rol_DirGlobal));
+                    permissions.Admin_Portal || permissions.Rol_DirGlobal,
+                    permissions.Admin_Portal));
             }
             catch (Exception ex)
             {

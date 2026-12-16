@@ -33,13 +33,15 @@ namespace Galileo.DataBaseTier
             return param;
         }
 
-        public ErrorDto Parametros_Insertar(ParametrosDto request)
+        public ErrorDto Parametros_Insertar(ParametrosDto request, string actor)
         {
             ErrorDto resp = new ErrorDto();
             try
             {
                 using (var connection = new SqlConnection(_config.GetConnectionString("DefaultConnString")))
                 {
+                    connection.Open();
+                    using var transaction = connection.BeginTransaction();
                     var procedure = "[spPGX_W_Parametros_Insertar]";
                     var values = new
                     {
@@ -54,10 +56,25 @@ namespace Galileo.DataBaseTier
                         KEY_CAPCHAR = request.KEY_CAPCHAR,
                         KEY_SIMCHAR = request.KEY_SIMCHAR,
                         KEY_NUMCHAR = request.KEY_NUMCHAR,
+                        TFA_IND = request.TFA_IND,
+                        TFA_METODO = request.TFA_METODO,
 
                     };
 
-                    resp.Code = connection.Query<int>(procedure, values, commandType: CommandType.StoredProcedure).FirstOrDefault();
+                    connection.Execute(procedure, values, transaction, commandType: CommandType.StoredProcedure);
+                    const string bitacora = """
+                        INSERT INTO dbo.US_Bitacora
+                            (Cod_Empresa, Usuario, Fecha_Hora, Modulo, Movimiento, Detalle, APP_NOMBRE)
+                        VALUES
+                            (0, @Usuario, GETDATE(), '13', 'MODIFICA - WEB', @Detalle, 'ProGrX_WEB');
+                        """;
+                    connection.Execute(bitacora, new
+                    {
+                        Usuario = actor,
+                        Detalle = $"Parámetros de Seguridad: 2FA {(request.TFA_IND == true ? "activo" : "inactivo")}, método {request.TFA_METODO}",
+                    }, transaction);
+                    transaction.Commit();
+                    resp.Code = 0;
                     resp.Description = "Ok";
                 }
             }

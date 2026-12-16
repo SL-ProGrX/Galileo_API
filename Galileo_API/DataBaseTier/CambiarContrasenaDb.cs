@@ -35,7 +35,7 @@ namespace Galileo.DataBaseTier
                                            [KEY_INTENTOS], [KEY_CAPCHAR], 
                                            [KEY_SIMCHAR], [KEY_NUMCHAR],
                                            [TFA_IND], [TFA_METODO]
-                                    FROM [PGX_Portal].[dbo].[US_PARAMETROS]";
+                                    FROM [dbo].[US_PARAMETROS]";
 
                     var result = connection.Query<ParametrosObtenerDto>(strSQL).FirstOrDefault();
                     if (result is null)
