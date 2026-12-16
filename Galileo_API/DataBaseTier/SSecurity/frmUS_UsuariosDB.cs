@@ -88,27 +88,7 @@ namespace Galileo.DataBaseTier
                         "SELECT ISNULL(TFA_IND, 0) FROM dbo.US_PARAMETROS WITH (UPDLOCK, HOLDLOCK)",
                         transaction: transaction)
                         ?? throw new InvalidOperationException("No fue posible consultar la política general de 2FA.");
-                    if (!MfaPolicy.CanEditIndividual(adminPortal, politicaGeneral) || usuarioDto.tfa_ind is null)
-                    {
-                        if (usuarioDto.ModoEdicion == true)
-                        {
-                            var actual = connection.QuerySingle<UsuarioModel>(
-                                "SELECT TFA_IND AS tfa_ind, TFA_METODO AS tfa_metodo FROM dbo.US_USUARIOS WHERE UserID = @UserId",
-                                new { usuarioDto.UserId }, transaction);
-                            usuarioDto.tfa_ind = actual.tfa_ind;
-                            usuarioDto.tfa_metodo = actual.tfa_metodo;
-                        }
-                        else
-                        {
-                            usuarioDto.tfa_ind = false;
-                            usuarioDto.tfa_metodo = "MAIL";
-                        }
-                    }
-                    else if (usuarioDto.tfa_ind == true &&
-                        !string.Equals(usuarioDto.tfa_metodo?.Trim(), "MAIL", StringComparison.OrdinalIgnoreCase))
-                    {
-                        throw new InvalidOperationException("El único método de 2FA disponible es MAIL.");
-                    }
+                    AplicarPolitica2Fa(connection, transaction, usuarioDto, adminPortal, politicaGeneral);
                     var procedure = "[spPGX_W_Usuario_Guardar_Actualizar]";
 
                     var parameters = new DynamicParameters();
@@ -189,6 +169,32 @@ namespace Galileo.DataBaseTier
                 resp.Description = ex.Message;
             }
             return resp;
+        }
+
+        private static void AplicarPolitica2Fa(SqlConnection connection, SqlTransaction transaction,
+            UsuarioModel usuario, bool adminPortal, bool politicaGeneral)
+        {
+            if (!MfaPolicy.CanEditIndividual(adminPortal, politicaGeneral) || usuario.tfa_ind is null)
+            {
+                if (usuario.ModoEdicion == true)
+                {
+                    var actual = connection.QuerySingle<UsuarioModel>(
+                        "SELECT TFA_IND AS tfa_ind, TFA_METODO AS tfa_metodo FROM dbo.US_USUARIOS WHERE UserID = @UserId",
+                        new { usuario.UserId }, transaction);
+                    usuario.tfa_ind = actual.tfa_ind;
+                    usuario.tfa_metodo = actual.tfa_metodo;
+                }
+                else
+                {
+                    usuario.tfa_ind = false;
+                    usuario.tfa_metodo = "MAIL";
+                }
+            }
+            else if (usuario.tfa_ind == true &&
+                !string.Equals(usuario.tfa_metodo?.Trim(), "MAIL", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("El único método de 2FA disponible es MAIL.");
+            }
         }
 
         private static string? ValidarDepartamentoUsuario(SqlConnection connection, SqlTransaction transaction,
