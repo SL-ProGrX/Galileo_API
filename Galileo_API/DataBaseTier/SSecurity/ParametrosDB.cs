@@ -42,6 +42,8 @@ namespace Galileo.DataBaseTier
                 {
                     connection.Open();
                     using var transaction = connection.BeginTransaction();
+                    var anterior = connection.QuerySingleOrDefault<ParametrosDto>(
+                        "SELECT * FROM dbo.US_PARAMETROS WITH (UPDLOCK, HOLDLOCK)", transaction: transaction);
                     var procedure = "[spPGX_W_Parametros_Insertar]";
                     var values = new
                     {
@@ -71,7 +73,7 @@ namespace Galileo.DataBaseTier
                     connection.Execute(bitacora, new
                     {
                         Usuario = actor,
-                        Detalle = $"Parámetros de Seguridad: 2FA {(request.TFA_IND == true ? "activo" : "inactivo")}, método {request.TFA_METODO}",
+                        Detalle = CrearDetalleBitacora(anterior, request),
                     }, transaction);
                     transaction.Commit();
                     resp.Code = 0;
@@ -84,6 +86,24 @@ namespace Galileo.DataBaseTier
                 resp.Description = ex.Message;
             }
             return resp;
+        }
+
+        private static string CrearDetalleBitacora(ParametrosDto? anterior, ParametrosDto actual)
+        {
+            var cambios = new List<string>();
+            if (anterior == null || anterior.KEY_LENMIN != actual.KEY_LENMIN) cambios.Add("longitud mínima");
+            if (anterior == null || anterior.KEY_LENMAX != actual.KEY_LENMAX) cambios.Add("longitud máxima");
+            if (anterior == null || anterior.KEY_RENEW_DAY != actual.KEY_RENEW_DAY) cambios.Add("renovación");
+            if (anterior == null || anterior.KEY_REMAIN_DAYS != actual.KEY_REMAIN_DAYS) cambios.Add("aviso de vencimiento");
+            if (anterior == null || anterior.KEY_HISTORY != actual.KEY_HISTORY) cambios.Add("historial");
+            if (anterior == null || anterior.TIME_LOCK != actual.TIME_LOCK) cambios.Add("tiempo de bloqueo");
+            if (anterior == null || anterior.KEY_INTENTOS != actual.KEY_INTENTOS) cambios.Add("intentos");
+            if (anterior == null || anterior.KEY_CAPCHAR != actual.KEY_CAPCHAR) cambios.Add("mayúsculas");
+            if (anterior == null || anterior.KEY_SIMCHAR != actual.KEY_SIMCHAR) cambios.Add("símbolos");
+            if (anterior == null || anterior.KEY_NUMCHAR != actual.KEY_NUMCHAR) cambios.Add("números");
+
+            var detalle = $"Parámetros de Seguridad: 2FA {(actual.TFA_IND == true ? "activo" : "inactivo")}, método {actual.TFA_METODO}";
+            return cambios.Count == 0 ? detalle : $"{detalle}. Cambios: {string.Join(", ", cambios)}";
         }
 
 
