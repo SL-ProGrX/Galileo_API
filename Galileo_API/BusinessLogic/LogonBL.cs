@@ -75,7 +75,7 @@ namespace Galileo.BusinessLogic
         /// <returns></returns>
         public TfaData TFA_Data_Load(string Usuario)
         {
-            return logonDB.TFA_Data_Load(Usuario);
+            return logonDB.TFA_Efectivo_Load(Usuario);
         }
 
         /// <summary>

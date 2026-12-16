@@ -17,6 +17,11 @@ namespace Galileo.BusinessLogic
             return new BitacoraDb(_config).BitacoraObtener(bitacoraRequestDto);
         }
 
+        public List<BitacoraResultDto> BitacoraGlobalObtener(BitacoraRequestDto bitacoraRequestDto)
+        {
+            return new BitacoraDb(_config).BitacoraGlobalObtener(bitacoraRequestDto);
+        }
+
         public List<ModuloDto> ModulosObtener()
         {
             return new BitacoraDb(_config).ModulosObtener();

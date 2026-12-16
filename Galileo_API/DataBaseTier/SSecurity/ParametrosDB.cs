@@ -33,13 +33,17 @@ namespace Galileo.DataBaseTier
             return param;
         }
 
-        public ErrorDto Parametros_Insertar(ParametrosDto request)
+        public ErrorDto Parametros_Insertar(ParametrosDto request, string actor)
         {
             ErrorDto resp = new ErrorDto();
             try
             {
                 using (var connection = new SqlConnection(_config.GetConnectionString("DefaultConnString")))
                 {
+                    connection.Open();
+                    using var transaction = connection.BeginTransaction();
+                    var anterior = connection.QuerySingleOrDefault<ParametrosDto>(
+                        "SELECT * FROM dbo.US_PARAMETROS WITH (UPDLOCK, HOLDLOCK)", transaction: transaction);
                     var procedure = "[spPGX_W_Parametros_Insertar]";
                     var values = new
                     {
@@ -54,10 +58,25 @@ namespace Galileo.DataBaseTier
                         KEY_CAPCHAR = request.KEY_CAPCHAR,
                         KEY_SIMCHAR = request.KEY_SIMCHAR,
                         KEY_NUMCHAR = request.KEY_NUMCHAR,
+                        TFA_IND = request.TFA_IND,
+                        TFA_METODO = request.TFA_METODO,
 
                     };
 
-                    resp.Code = connection.Query<int>(procedure, values, commandType: CommandType.StoredProcedure).FirstOrDefault();
+                    connection.Execute(procedure, values, transaction, commandType: CommandType.StoredProcedure);
+                    const string bitacora = """
+                        INSERT INTO dbo.US_Bitacora
+                            (Cod_Empresa, Usuario, Fecha_Hora, Modulo, Movimiento, Detalle, APP_NOMBRE)
+                        VALUES
+                            (0, @Usuario, GETDATE(), '13', 'MODIFICA - WEB', @Detalle, 'ProGrX_WEB');
+                        """;
+                    connection.Execute(bitacora, new
+                    {
+                        Usuario = actor,
+                        Detalle = CrearDetalleBitacora(anterior, request),
+                    }, transaction);
+                    transaction.Commit();
+                    resp.Code = 0;
                     resp.Description = "Ok";
                 }
             }
@@ -67,6 +86,30 @@ namespace Galileo.DataBaseTier
                 resp.Description = ex.Message;
             }
             return resp;
+        }
+
+        private static string CrearDetalleBitacora(ParametrosDto? anterior, ParametrosDto actual)
+        {
+            var campos = new (string Nombre, int? Anterior, int? Actual)[]
+            {
+                ("longitud mínima", anterior?.KEY_LENMIN, actual.KEY_LENMIN),
+                ("longitud máxima", anterior?.KEY_LENMAX, actual.KEY_LENMAX),
+                ("renovación", anterior?.KEY_RENEW_DAY, actual.KEY_RENEW_DAY),
+                ("aviso de vencimiento", anterior?.KEY_REMAIN_DAYS, actual.KEY_REMAIN_DAYS),
+                ("historial", anterior?.KEY_HISTORY, actual.KEY_HISTORY),
+                ("tiempo de bloqueo", anterior?.TIME_LOCK, actual.TIME_LOCK),
+                ("intentos", anterior?.KEY_INTENTOS, actual.KEY_INTENTOS),
+                ("mayúsculas", anterior?.KEY_CAPCHAR, actual.KEY_CAPCHAR),
+                ("símbolos", anterior?.KEY_SIMCHAR, actual.KEY_SIMCHAR),
+                ("números", anterior?.KEY_NUMCHAR, actual.KEY_NUMCHAR),
+            };
+            var cambios = campos
+                .Where(campo => anterior == null || campo.Anterior != campo.Actual)
+                .Select(campo => campo.Nombre)
+                .ToList();
+
+            var detalle = $"Parámetros de Seguridad: 2FA {(actual.TFA_IND == true ? "activo" : "inactivo")}, método {actual.TFA_METODO}";
+            return cambios.Count == 0 ? detalle : $"{detalle}. Cambios: {string.Join(", ", cambios)}";
         }
 
 

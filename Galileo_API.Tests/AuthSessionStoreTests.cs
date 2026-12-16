@@ -1,4 +1,5 @@
 using Galileo.BusinessLogic;
+using Galileo.Models;
 using Galileo.Models.Security;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -533,4 +534,76 @@ public sealed class DepartamentosTests
         Assert.Null(user.CodDepartamento);
     }
 
+}
+
+public sealed class MfaPolicyTests
+{
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, false)]
+    public void Only_portal_admin_can_edit_individual_policy_when_global_is_disabled(
+        bool isPortalAdmin,
+        bool globalEnabled,
+        bool expected)
+    {
+        Assert.Equal(expected, MfaPolicy.CanEditIndividual(isPortalAdmin, globalEnabled));
+    }
+
+    [Fact]
+    public void Global_policy_requires_its_method_even_when_user_has_mfa_disabled()
+    {
+        var user = new TfaData { tfa_ind = false, tfa_metodo = "APP", email = "test@example.test" };
+        var global = new ParametrosDto { TFA_IND = true, TFA_METODO = "MAIL" };
+
+        var effective = MfaPolicy.ApplyGlobal(user, global);
+
+        Assert.True(effective.tfa_ind);
+        Assert.Equal("MAIL", effective.tfa_metodo);
+        Assert.Equal("test@example.test", effective.email);
+    }
+
+    [Theory]
+    [InlineData(true, "MAIL")]
+    [InlineData(false, "APP")]
+    public void Disabled_global_policy_preserves_user_settings(bool enabled, string method)
+    {
+        var user = new TfaData { tfa_ind = enabled, tfa_metodo = method };
+        var global = new ParametrosDto { TFA_IND = false, TFA_METODO = "MAIL" };
+
+        var effective = MfaPolicy.ApplyGlobal(user, global);
+
+        Assert.Equal(enabled, effective.tfa_ind);
+        Assert.Equal(method, effective.tfa_metodo);
+    }
+}
+
+public sealed class GlobalAuditAuthorizationTests
+{
+    [Theory]
+    [InlineData("galileo")]
+    [InlineData("")]
+    public void Global_audit_rejects_sessions_from_other_applications(string application)
+    {
+        var configuration = new ConfigurationBuilder().Build();
+        var controller = new BitacoraController(configuration)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+                    {
+                        new Claim("UserName", "tester"),
+                        new Claim("app", application),
+                    }, "test")),
+                },
+            },
+        };
+
+        var result = controller.BitacoraGlobalObtener(new BitacoraRequestDto());
+
+        Assert.IsType<ForbidResult>(result.Result);
+    }
 }

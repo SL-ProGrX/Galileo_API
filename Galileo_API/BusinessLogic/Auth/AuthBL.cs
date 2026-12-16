@@ -316,7 +316,7 @@ public sealed class AuthBL
                 return accesoEmpresas;
             }
 
-            var galileoTfa = _logonDb.TFA_Data_Load(user.Usuario);
+            var galileoTfa = _logonDb.TFA_Efectivo_Load(user.Usuario);
             return galileoTfa.tfa_ind
                 ? await CreateMfaChallengeAsync(user, application, galileoTfa)
                 : CreateAuthenticatedResponse(user, application, clientInfo: clientInfo);
@@ -328,7 +328,7 @@ public sealed class AuthBL
             return accessDenied;
         }
 
-        var tfa = _logonDb.TFA_Data_Load(user.Usuario);
+        var tfa = _logonDb.TFA_Efectivo_Load(user.Usuario);
         if (!tfa.tfa_ind)
         {
             return CompleteSSecurityAuthentication(user, "pwd", clientInfo);
@@ -479,7 +479,7 @@ public sealed class AuthBL
         var resendSucceeded = false;
         try
         {
-            var tfa = _logonDb.TFA_Data_Load(challenge.User.Usuario);
+            var tfa = _logonDb.TFA_Efectivo_Load(challenge.User.Usuario);
             if (!tfa.tfa_ind || !string.Equals(tfa.tfa_metodo, "MAIL", StringComparison.OrdinalIgnoreCase))
             {
                 return AuthenticationUnavailable("La configuración de correo para 2FA ya no está disponible.");
