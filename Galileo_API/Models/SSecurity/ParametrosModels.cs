@@ -13,5 +13,7 @@
         public int? KEY_CAPCHAR { get; set; }
         public int? KEY_SIMCHAR { get; set; }
         public int? KEY_NUMCHAR { get; set; }
+        public bool? TFA_IND { get; set; }
+        public string? TFA_METODO { get; set; }
     }
 }

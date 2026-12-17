@@ -73,7 +73,20 @@ namespace Galileo_API.Models.ProGrX_Hipotecario
         public long id_garantia { get; set; } = 0;
     }
 
-    public class FrmVivGarantiaDetalleResponse
+    public class FrmVivGarantiaPropiedad
+    {
+        public string? naturaleza { get; set; }
+        public string? lindero_norte { get; set; }
+        public string? lindero_sur { get; set; }
+        public string? lindero_este { get; set; }
+        public string? lindero_oeste { get; set; }
+        public string? lindero_noroeste { get; set; }
+        public string? lindero_suroeste { get; set; }
+        public string? lindero_sureste { get; set; }
+        public string? lindero_noreste { get; set; }
+    }
+
+    public class FrmVivGarantiaDetalleResponse : FrmVivGarantiaPropiedad
     {
         public long id_garantia { get; set; } = 0;
 
@@ -269,7 +282,7 @@ namespace Galileo_API.Models.ProGrX_Hipotecario
         public DateTime? fecha { get; set; }
     }
 
-    public class FrmVivGarantiaGuardarRequest
+    public class FrmVivGarantiaGuardarRequest : FrmVivGarantiaPropiedad
     {
         public long id_garantia { get; set; } = 0;
         public long numero_operacion { get; set; } = 0;

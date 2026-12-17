@@ -292,9 +292,12 @@ WHERE IdGarantia = @id_garantia
                 parametros.Add("@Tipo_Poliza", request.tipo_poliza.Trim(), DbType.String);
                 parametros.Add("@CodPreanalisis", request.expediente.Trim(), DbType.String);
 
+                conn.Open();
+                using var transaccion = conn.BeginTransaction();
                 long idGarantia = conn.QueryFirstOrDefault<long>(
                     "dbo.spCRDVivGarantia_A",
                     parametros,
+                    transaction: transaccion,
                     commandType: CommandType.StoredProcedure
                 );
 
@@ -302,6 +305,14 @@ WHERE IdGarantia = @id_garantia
                 {
                     idGarantia = parametros.Get<int>("@IdGarantia");
                 }
+
+                if (idGarantia <= 0)
+                {
+                    throw new InvalidOperationException("No se obtuvo el identificador de la garantía.");
+                }
+
+                GuardarPropiedad(conn, transaccion, idGarantia, request);
+                transaccion.Commit();
 
                 RegistrarBitacora(
                     codEmpresa,
@@ -397,6 +408,15 @@ WHERE IdGarantia = @id_garantia
                         RTRIM(ISNULL(VGarantia.TipoDerecho, '')) AS tipo_derecho,
                         RTRIM(ISNULL(VGarantia.NumPlanoCatastro, '')) AS num_plano_catastro,
                         ISNULL(VGarantia.AreaFinca, 0) AS area_finca,
+                        VGarantia.Naturaleza AS naturaleza,
+                        VGarantia.LinderoNorte AS lindero_norte,
+                        VGarantia.LinderoSur AS lindero_sur,
+                        VGarantia.LinderoEste AS lindero_este,
+                        VGarantia.LinderoOeste AS lindero_oeste,
+                        VGarantia.LinderoNoroeste AS lindero_noroeste,
+                        VGarantia.LinderoSuroeste AS lindero_suroeste,
+                        VGarantia.LinderoSureste AS lindero_sureste,
+                        VGarantia.LinderoNoreste AS lindero_noreste,
                         RTRIM(ISNULL(VGarantia.GradoHipoteca, '')) AS grado_hipoteca,
 
                         VGarantia.UbicacionProvincia AS ubicacion_provincia,
@@ -946,6 +966,39 @@ WHERE IdGarantia = @id_garantia
         private static short BoolSmallInt(bool valor)
         {
             return Convert.ToInt16(valor);
+        }
+
+        private static void GuardarPropiedad(
+            IDbConnection conn, IDbTransaction transaccion, long idGarantia, FrmVivGarantiaPropiedad datos)
+        {
+            // Los clientes anteriores omiten estos campos. Una cadena vacía borra el valor.
+            const string sql = @"
+                UPDATE dbo.ViviendaGarantia
+                SET Naturaleza = CASE WHEN @naturaleza IS NULL THEN Naturaleza ELSE NULLIF(@naturaleza, '') END,
+                    LinderoNorte = CASE WHEN @lindero_norte IS NULL THEN LinderoNorte ELSE NULLIF(@lindero_norte, '') END,
+                    LinderoSur = CASE WHEN @lindero_sur IS NULL THEN LinderoSur ELSE NULLIF(@lindero_sur, '') END,
+                    LinderoEste = CASE WHEN @lindero_este IS NULL THEN LinderoEste ELSE NULLIF(@lindero_este, '') END,
+                    LinderoOeste = CASE WHEN @lindero_oeste IS NULL THEN LinderoOeste ELSE NULLIF(@lindero_oeste, '') END,
+                    LinderoNoroeste = CASE WHEN @lindero_noroeste IS NULL THEN LinderoNoroeste ELSE NULLIF(@lindero_noroeste, '') END,
+                    LinderoSuroeste = CASE WHEN @lindero_suroeste IS NULL THEN LinderoSuroeste ELSE NULLIF(@lindero_suroeste, '') END,
+                    LinderoSureste = CASE WHEN @lindero_sureste IS NULL THEN LinderoSureste ELSE NULLIF(@lindero_sureste, '') END,
+                    LinderoNoreste = CASE WHEN @lindero_noreste IS NULL THEN LinderoNoreste ELSE NULLIF(@lindero_noreste, '') END
+                WHERE IdGarantia = @idGarantia;
+                IF @@ROWCOUNT <> 1 THROW 50001, 'No se pudo actualizar la propiedad.', 1;";
+
+            conn.Execute(sql, new
+            {
+                idGarantia,
+                naturaleza = datos.naturaleza?.Trim(),
+                lindero_norte = datos.lindero_norte?.Trim(),
+                lindero_sur = datos.lindero_sur?.Trim(),
+                lindero_este = datos.lindero_este?.Trim(),
+                lindero_oeste = datos.lindero_oeste?.Trim(),
+                lindero_noroeste = datos.lindero_noroeste?.Trim(),
+                lindero_suroeste = datos.lindero_suroeste?.Trim(),
+                lindero_sureste = datos.lindero_sureste?.Trim(),
+                lindero_noreste = datos.lindero_noreste?.Trim()
+            }, transaccion);
         }
 
         /// <summary>
