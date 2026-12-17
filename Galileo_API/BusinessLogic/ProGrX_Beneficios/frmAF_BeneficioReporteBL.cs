@@ -24,5 +24,21 @@ namespace Galileo_API.BusinessLogic.ProGrX_Beneficios
         /// <summary>Lista de beneficios para reportes.</summary>
         public ErrorDto<List<AfiBeneficiosData>> BeneficioLista_Obtener(int CodCliente)
             => _db.BeneficioLista_Obtener(CodCliente);
+
+        /// <summary>Beneficios de desastre para el filtro del informe.</summary>
+        public ErrorDto<List<AfiBeneDesastreBeneficioData>> DesastreBeneficioLista_Obtener(int CodCliente)
+            => _db.DesastreBeneficioLista_Obtener(CodCliente);
+
+        /// <summary>Catálogo de estados de beneficios.</summary>
+        public ErrorDto<List<AfiBeneficiosData>> EstadoLista_Obtener(int CodCliente)
+            => _db.EstadoLista_Obtener(CodCliente);
+
+        /// <summary>Formularios dinámicos vigentes.</summary>
+        public ErrorDto<List<AfiBeneFormularioItemData>> FormularioLista_Obtener(int CodCliente)
+            => _db.FormularioLista_Obtener(CodCliente);
+
+        /// <summary>Informe de beneficios por desastre.</summary>
+        public ErrorDto<List<AfiBeneDesastreReporteData>> DesastreReporte_Obtener(AfiBeneDesastreFiltros filtros)
+            => _db.DesastreReporte_Obtener(filtros);
     }
 }
