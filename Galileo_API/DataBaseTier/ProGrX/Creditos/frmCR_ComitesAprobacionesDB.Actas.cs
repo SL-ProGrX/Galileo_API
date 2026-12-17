@@ -468,8 +468,8 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                         isnull(Cuota,0) as cuota,
                         rtrim(isnull(Destino,'')) as destino,
                         rtrim(isnull(ComiteDesc,'')) as comite,
-                        Recibe_Fecha as registro_fecha,
-                        rtrim(isnull(Recibe_Usuario,'')) as registro_usuario
+                        Resolucion_Fecha as registro_fecha,
+                        rtrim(isnull(Resolucion_Usuario,'')) as registro_usuario
                     from vCrd_Comites_Actas_Resoluciones
                     where ID_COMITE = @id_comite
                       and cast(ACTA as varchar(30)) = @acta_consulta
