@@ -103,6 +103,10 @@ namespace Galileo_API.Models.ProGrX_Contabilidad
         public string Dc_Unidad_Desc { get; set; } = string.Empty;
         public string Dc_Centro_Costo { get; set; } = string.Empty;
         public string Dc_Centro_Costo_Desc { get; set; } = string.Empty;
+        // Null cuando la base de datos no incluye los campos de presupuesto.
+        public bool? Pres_Proyecta_Ind { get; set; }
+        public string? Pres_Tipo_Incremento_Desc { get; set; }
+        public decimal? Pres_Valor_Inc { get; set; }
     }
 
     public class CntXCatalogoCuentaDetalleResponse
@@ -144,6 +148,9 @@ namespace Galileo_API.Models.ProGrX_Contabilidad
         public string DcCentro { get; set; } = string.Empty;
         public string DcCuentaIngreso { get; set; } = string.Empty;
         public string DcCuentaGasto { get; set; } = string.Empty;
+        public bool? PresProyectaIndica { get; set; }
+        public string? PresTipoIncremento { get; set; }
+        public decimal? PresValorIncremento { get; set; }
         public string Usuario { get; set; } = string.Empty;
     }
 
