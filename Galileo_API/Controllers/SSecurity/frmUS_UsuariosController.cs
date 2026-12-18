@@ -69,7 +69,7 @@ namespace Galileo.Controllers
             if (string.IsNullOrWhiteSpace(actor) ||
                 !string.Equals(User.FindFirst("app")?.Value, AuthApplications.SSecurity, StringComparison.OrdinalIgnoreCase))
                 return Forbid();
-            if (request.UserId <= 0 || (request.TfaInd is null && request.TfaMetodo is null))
+            if (request.UserId is null or <= 0 || (request.TfaInd is null && request.TfaMetodo is null))
                 return BadRequest();
             if (request.TfaMetodo is not null &&
                 !new[] { "MAIL", "APP" }.Contains(request.TfaMetodo.Trim(), StringComparer.OrdinalIgnoreCase))

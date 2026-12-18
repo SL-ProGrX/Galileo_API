@@ -30,17 +30,19 @@ public sealed class AuthenticatorController : ControllerBase
     }
 
     [HttpGet("Status")]
+    [ProducesResponseType(typeof(AuthenticatorStatusResponse), StatusCodes.Status200OK)]
     public IActionResult Status()
     {
         if (!TryIdentity(out var userId, out _, out _)) return Forbid();
         var enabled = repository.AppPermitida();
         Response.Headers.CacheControl = "no-store";
-        if (!enabled) return Ok(new { enabled = false, enrolled = false });
-        try { return Ok(new { enabled = true, enrolled = repository.IsEnrolled(userId) }); }
+        if (!enabled) return Ok(new AuthenticatorStatusResponse(false, false));
+        try { return Ok(new AuthenticatorStatusResponse(true, repository.IsEnrolled(userId))); }
         catch (SqlException) { return StatusCode(503); }
     }
 
     [HttpGet("Status/{userId:int}")]
+    [ProducesResponseType(typeof(AuthenticatorUserStatusResponse), StatusCodes.Status200OK)]
     public IActionResult UserStatus(int userId)
     {
         if (!TryIdentity(out _, out _, out var actor)) return Forbid();
@@ -49,7 +51,7 @@ public sealed class AuthenticatorController : ControllerBase
         {
             if (!new SeguridadPortalDb(configuration).Sys_Portal_Admin_Valid(actor)) return Forbid();
             Response.Headers.CacheControl = "no-store";
-            return Ok(new { enrolled = repository.IsEnrolled(userId) });
+            return Ok(new AuthenticatorUserStatusResponse(repository.IsEnrolled(userId)));
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
@@ -68,7 +70,7 @@ public sealed class AuthenticatorController : ControllerBase
             if (configuration["AppSettings:EnviaEmail"] != "Y") return StatusCode(503);
             if (repository.IsEnrolled(userId)) return Conflict(new { message = "La app ya está vinculada." });
             using var connection = new SqlConnection(configuration.GetConnectionString("DefaultConnString"));
-            var email = connection.QuerySingleOrDefault<string>(
+            var email = await connection.QuerySingleOrDefaultAsync<string>(
                 "SELECT EMAIL FROM dbo.US_USUARIOS WHERE UserID = @userId AND USUARIO = @username",
                 new { userId, username });
             if (string.IsNullOrWhiteSpace(email)) return BadRequest(new { message = "No hay un correo registrado para el usuario." });
@@ -86,6 +88,7 @@ public sealed class AuthenticatorController : ControllerBase
 
     [HttpPost("Begin")]
     [ValidateAntiForgeryToken]
+    [ProducesResponseType(typeof(AuthenticatorEnrollmentResponse), StatusCodes.Status200OK)]
     public IActionResult Begin([FromBody] AuthenticatorCodeRequest request)
     {
         if (!TryIdentity(out var userId, out var sessionId, out var username)) return Forbid();
@@ -100,7 +103,7 @@ public sealed class AuthenticatorController : ControllerBase
                 var provision = TotpProvisioning.Create(secret, username);
                 Response.Headers.CacheControl = "no-store";
                 Response.Headers.Pragma = "no-cache";
-                return Ok(new { secret = provision.Secret, uri = provision.Uri });
+                return Ok(new AuthenticatorEnrollmentResponse(provision.Secret, provision.Uri));
             }
             finally { CryptographicOperations.ZeroMemory(secret); }
         }

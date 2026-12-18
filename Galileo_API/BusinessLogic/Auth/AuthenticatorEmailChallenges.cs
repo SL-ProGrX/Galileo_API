@@ -5,7 +5,7 @@ namespace Galileo.BusinessLogic.Auth;
 
 public sealed class AuthenticatorEmailChallenges
 {
-    private readonly object sync = new();
+    private readonly Lock sync = new();
     private readonly Dictionary<int, Challenge> challenges = new();
     private readonly Dictionary<int, (string SessionId, DateTime ExpiresUtc)> enrollmentGrants = new();
     private readonly byte[] hashKey = RandomNumberGenerator.GetBytes(32);

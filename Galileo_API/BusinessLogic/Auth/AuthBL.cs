@@ -531,22 +531,8 @@ public sealed class AuthBL
         }
         else
         {
-            var validation = _logonDb.TFA_Codigo_Validar(challenge.User.Usuario, request.Codigo.Trim());
-            if (validation.Code is null or < 0)
-            {
-                return AuthenticationUnavailable(validation.Description);
-            }
-
-            if (validation.Code == 3)
-            {
-                return new AuthResponseDto { Status = InvalidChallengeStatus };
-            }
-
-            if (validation.Code != 1)
-            {
-                _sessionStore.RegisterChallengeFailure(request.ChallengeToken, application);
-                return new AuthResponseDto { Status = InvalidCodeStatus };
-            }
+            var error = VerifyEmailMfa(request, application, challenge);
+            if (error is not null) return error;
         }
 
         if (!_sessionStore.TryConsumeChallenge(request.ChallengeToken, application, out _))
@@ -564,6 +550,24 @@ public sealed class AuthBL
         {
             return AuthenticationUnavailable(ex.Message);
         }
+    }
+
+    private AuthResponseDto? VerifyEmailMfa(
+        MfaVerifyRequest request,
+        string application,
+        AuthSessionStore.ChallengeState challenge)
+    {
+        var validation = _logonDb.TFA_Codigo_Validar(challenge.User.Usuario, request.Codigo.Trim());
+        if (validation.Code is null or < 0)
+            return AuthenticationUnavailable(validation.Description);
+        if (validation.Code == 3)
+            return new AuthResponseDto { Status = InvalidChallengeStatus };
+        if (validation.Code != 1)
+        {
+            _sessionStore.RegisterChallengeFailure(request.ChallengeToken, application);
+            return new AuthResponseDto { Status = InvalidCodeStatus };
+        }
+        return null;
     }
 
     private AuthResponseDto? VerifyAppMfa(

@@ -37,6 +37,8 @@ public static class TotpCode
 
         Span<byte> counter = stackalloc byte[sizeof(long)];
         BinaryPrimitives.WriteInt64BigEndian(counter, step);
+        // TOTP usa HMAC-SHA1 por compatibilidad con aplicaciones autenticadoras (RFC 6238).
+        // Revisar esta excepción antes de cambiar el algoritmo: las vinculaciones existentes deben seguir funcionando.
         var hash = HMACSHA1.HashData(secret, counter);
         var offset = hash[^1] & 0x0f;
         var binary = BinaryPrimitives.ReadUInt32BigEndian(hash.AsSpan(offset, 4)) & 0x7fffffff;

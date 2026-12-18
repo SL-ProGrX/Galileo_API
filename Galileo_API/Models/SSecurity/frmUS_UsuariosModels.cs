@@ -30,7 +30,7 @@
 
     public class Usuario2FaRequest
     {
-        public int UserId { get; set; }
+        public int? UserId { get; set; }
         public bool? TfaInd { get; set; }
         public string? TfaMetodo { get; set; }
     }

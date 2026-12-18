@@ -7,6 +7,7 @@ namespace Galileo.DataBaseTier.Auth;
 
 public sealed class AuthenticatorRepository
 {
+    private const string DefaultConnectionName = "DefaultConnString";
     private readonly IConfiguration configuration;
 
     public AuthenticatorRepository(IConfiguration configuration)
@@ -16,7 +17,7 @@ public sealed class AuthenticatorRepository
 
     public bool IsEnrolled(int userId)
     {
-        using var connection = new SqlConnection(configuration.GetConnectionString("DefaultConnString"));
+        using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
         return connection.ExecuteScalar<int>(
             "SELECT COUNT(*) FROM dbo.PGX_Authenticator WHERE UserID = @userId AND SecretEncrypted IS NOT NULL AND ConfirmedAtUtc IS NOT NULL",
             new { userId }) == 1;
@@ -24,13 +25,13 @@ public sealed class AuthenticatorRepository
 
     public bool AppPermitida()
     {
-        using var connection = new SqlConnection(configuration.GetConnectionString("DefaultConnString"));
+        using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
         return connection.QuerySingle<bool>("SELECT APP_HABILITADA FROM dbo.US_PARAMETROS");
     }
 
     public bool Reset(int userId, string actor)
     {
-        using var connection = new SqlConnection(configuration.GetConnectionString("DefaultConnString"));
+        using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
         connection.Open();
         using var transaction = connection.BeginTransaction();
         var username = connection.QuerySingleOrDefault<string>(
@@ -58,7 +59,7 @@ public sealed class AuthenticatorRepository
     public bool UseForSSecurityPilot(int userId)
     {
         if (!configuration.GetValue<bool>("Authenticator:SSecurityPilot")) return false;
-        using var connection = new SqlConnection(configuration.GetConnectionString("DefaultConnString"));
+        using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
         return connection.ExecuteScalar<int>("""
             SELECT COUNT(*) FROM dbo.PGX_Authenticator A CROSS JOIN dbo.US_PARAMETROS P
             WHERE A.UserID = @userId AND A.SecretEncrypted IS NOT NULL AND A.ConfirmedAtUtc IS NOT NULL
@@ -69,7 +70,7 @@ public sealed class AuthenticatorRepository
     public bool RequiresEmailAfterReset(int userId)
     {
         if (!configuration.GetValue<bool>("Authenticator:SSecurityPilot")) return false;
-        using var connection = new SqlConnection(configuration.GetConnectionString("DefaultConnString"));
+        using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
         return connection.ExecuteScalar<int>("""
             SELECT COUNT(*) FROM dbo.PGX_Authenticator A CROSS JOIN dbo.US_PARAMETROS P
             WHERE A.UserID = @userId AND A.RecoveryRequired = 1 AND ISNULL(P.TFA_IND, 0) = 0
@@ -83,7 +84,7 @@ public sealed class AuthenticatorRepository
         try
         {
             var encrypted = protector.Protect(secret, userId);
-            using var connection = new SqlConnection(configuration.GetConnectionString("DefaultConnString"));
+            using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
             connection.Open();
             using var transaction = connection.BeginTransaction();
             var existing = connection.QuerySingleOrDefault<AuthenticatorRecord>("""
@@ -119,7 +120,7 @@ public sealed class AuthenticatorRepository
     public bool ConfirmEnrollment(int userId, string code)
     {
         var protector = CreateProtector();
-        using var connection = new SqlConnection(configuration.GetConnectionString("DefaultConnString"));
+        using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
         connection.Open();
         using var transaction = connection.BeginTransaction();
         var row = connection.QuerySingleOrDefault<AuthenticatorRecord>("""
@@ -171,7 +172,7 @@ public sealed class AuthenticatorRepository
     public AuthenticatorVerification Verify(int userId, string code)
     {
         var protector = CreateProtector();
-        using var connection = new SqlConnection(configuration.GetConnectionString("DefaultConnString"));
+        using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
         connection.Open();
         using var transaction = connection.BeginTransaction();
         var row = connection.QuerySingleOrDefault<AuthenticatorRecord>("""
@@ -216,7 +217,7 @@ public sealed class AuthenticatorRepository
 
     public DateTime? GetLockedUntilUtc(int userId)
     {
-        using var connection = new SqlConnection(configuration.GetConnectionString("DefaultConnString"));
+        using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
         return connection.QuerySingleOrDefault<DateTime?>(
             "SELECT LockedUntilUtc FROM dbo.PGX_Authenticator WHERE UserID = @userId AND ConfirmedAtUtc IS NOT NULL",
             new { userId });
