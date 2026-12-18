@@ -31,8 +31,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
 
                 var lista = result.Select(x => new DropDownListaGenericaModel
                 {
-                    item = x.IdX,      
-                    descripcion = x.ItmX  
+                    item = x.IdX,
+                    descripcion = x.ItmX
                 }).ToList();
 
                 return lista;
@@ -50,18 +50,33 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
         /// <returns></returns>
         public ErrorDto Cr_PolProcPrevista_Corte_Detalle_Cargar(int CodEmpresa, string usuario, CrPolProcPrevistaDetalleAddRequest request)
         {
-            using var connection = DbHelper.OpenConnection(_portalDb, CodEmpresa);
+            if (request == null)
+                return DbHelper.ErrorResponse("No se recibieron los datos de la carga.", -2);
+
+            if (string.IsNullOrWhiteSpace(request.cod_poliza))
+                return DbHelper.ErrorResponse("Seleccione una póliza.", -2);
+
+            if (!request.corte.HasValue)
+                return DbHelper.ErrorResponse("Seleccione una fecha de corte.", -2);
+
+            if (request.lineas == null || request.lineas.Count == 0)
+                return DbHelper.ErrorResponse("El archivo no contiene líneas para procesar.", -2);
+
+            for (int i = 0; i < request.lineas.Count; i++)
+            {
+                var linea = request.lineas[i];
+                if (linea == null || string.IsNullOrWhiteSpace(linea.cedula))
+                {
+                    var fila = linea is { linea: > 0 } ? linea.linea + 1L : i + 2L;
+                    return DbHelper.ErrorResponse($"Fila {fila}: indique la cédula.", -2);
+                }
+            }
 
             try
             {
-                if (request == null)
-                    return DbHelper.ErrorResponse("Request is null.");
-
-                if (string.IsNullOrWhiteSpace(request.cod_poliza))
-                    return DbHelper.ErrorResponse("cod_poliza es requerido.");
-
-                if (request.lineas == null || request.lineas.Count == 0)
-                    return DbHelper.ErrorResponse("No existen líneas para procesar.");
+                using var connection = DbHelper.OpenConnection(_portalDb, CodEmpresa);
+                connection.Open();
+                using var transaction = connection.BeginTransaction();
 
                 const string query = @"
                     EXEC spPoliza_Prevista_Corte_Detalle_Add
@@ -100,15 +115,16 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                         MuestraResultado = 0
                     };
 
-                    connection.Execute(query, param);
+                    connection.Execute(query, param, transaction);
                 }
 
 
+                transaction.Commit();
                 return DbHelper.OkResponse("Información Cargada Satisfactoriamente");
             }
             catch (Exception ex)
             {
-                return DbHelper.ErrorResponse($"Error: {ex.Message}");
+                return DbHelper.ErrorResponse($"Error al cargar el detalle de prevista: {ex.Message}", -1);
             }
         }
 
