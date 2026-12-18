@@ -306,6 +306,7 @@ namespace Galileo.DataBaseTier.ProGrX.Credito
             ConfigurarIndicadoresConsultaIntegrada(persona);
             ConfigurarConsentimiento(persona);
             CargarMensajesPersona(connection, cedula, persona);
+            CargarSancionesActivas(connection, cedula, persona);
             persona.pat_tipoSaldo = "Saldos en Garantía";
             ConfigurarMora(codEmpresa, cedula, persona);
         }
@@ -438,6 +439,80 @@ namespace Galileo.DataBaseTier.ProGrX.Credito
             persona.vMoraCaption = credito.procesoCod == "J"
                 ? $">> Cobro Judicial << | Fecha : {credito.fecha_enviaProceso} | Nota : {credito.observacion_proceso}"
                 : $"Morosidad: {credito.moraCuota ?? 0} cuota(s)";
+        }
+
+        /// <summary>
+        /// Carga las sanciones activas de Beneficios de la persona y el beneficio en que se registraron.
+        /// </summary>
+        /// <param name="connection">Conexión activa de la empresa.</param>
+        /// <param name="cedula">Identificación de la persona.</param>
+        /// <param name="persona">Modelo que recibirá las sanciones y sus leyendas.</param>
+        private static void CargarSancionesActivas(SqlConnection connection, string cedula, CrConsultaCrdData persona)
+        {
+            const string sql = @"
+                SELECT S.SANCION_ID AS sancion_id,
+                       S.TIPO_SANCION AS tipo_sancion,
+                       T.DESCRIPCION AS tipo_descripcion,
+                       S.FECHA_INICIO AS fecha_inicio,
+                       S.FECHA_CORTE AS fecha_corte,
+                       S.MONTO AS monto,
+                       S.NOTAS AS notas,
+                       B.COD_BENEFICIO AS cod_beneficio,
+                       B.CONSEC AS consec
+                FROM AFI_BENE_SANCIONES S
+                LEFT JOIN AFI_BENE_SANCIONES_TIPOS T ON T.TIPO_SANCION = S.TIPO_SANCION
+                OUTER APPLY (
+                    SELECT TOP 1 BI.COD_BENEFICIO, BI.CONSEC
+                    FROM AFI_BENE_REGISTRO_BITACORA BI
+                    WHERE BI.DETALLE = 'Inserta datos Sanción COD: [' + CAST(S.SANCION_ID AS VARCHAR(20)) + ']'
+                    ORDER BY BI.ID_BITACORA
+                ) B
+                WHERE S.CEDULA = @cedula AND S.ACTIVO = 1
+                ORDER BY S.FECHA_INICIO DESC";
+
+            persona.sanciones = connection.Query<CrConsultaSancionData>(sql, new { cedula }).ToList();
+            persona.indsanciones = persona.sanciones.Count;
+
+            if (persona.indsanciones == 0)
+            {
+                persona.sancionesCaption = string.Empty;
+                persona.sancionesToolTip = string.Empty;
+                return;
+            }
+
+            persona.sancionesCaption = persona.indsanciones == 1
+                ? "La persona tiene una sanción activa"
+                : $"La persona tiene {persona.indsanciones} sanciones activas";
+            persona.sancionesToolTip = string.Join(
+                " ¦ ",
+                persona.sanciones.Select(DescribirSancion));
+        }
+
+        /// <summary>
+        /// Arma la leyenda de una sanción para mostrarla como ayuda en pantalla.
+        /// </summary>
+        /// <param name="sancion">Sanción activa.</param>
+        /// <returns>Texto con tipo, fechas, monto y beneficio.</returns>
+        private static string DescribirSancion(CrConsultaSancionData sancion)
+        {
+            var partes = new List<string>
+            {
+                string.IsNullOrWhiteSpace(sancion.tipo_descripcion) ? sancion.tipo_sancion : sancion.tipo_descripcion.Trim(),
+                $"Inicio: {sancion.fecha_inicio:dd/MM/yyyy}",
+                $"Corte: {sancion.fecha_corte:dd/MM/yyyy}"
+            };
+
+            if (sancion.monto.GetValueOrDefault() > 0)
+            {
+                partes.Add($"Monto: {sancion.monto:N2}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(sancion.cod_beneficio))
+            {
+                partes.Add($"Beneficio: {sancion.cod_beneficio.Trim()}");
+            }
+
+            return string.Join(" | ", partes);
         }
 
         /// <summary>
