@@ -202,6 +202,13 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     return result;
                 }
 
+                if (!OficinaActiva(connection, request.cod_oficina))
+                {
+                    result.Code = -1;
+                    result.Description = MensajeOficinaInvalida;
+                    return result;
+                }
+
                 int? idPromotor = int.TryParse(request.id_promotor, out var valorPromotor) ? valorPromotor : null;
                 const string sql = "EXEC spCrdPreaAsignaOficina @Expediente, @Oficina, @IdPromotor";
                 connection.Execute(sql, new

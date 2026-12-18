@@ -75,6 +75,13 @@ namespace Galileo_API.Models.ProGrX_Hipotecario
 
     public class FrmVivGarantiaPropiedad
     {
+        public decimal? latitud { get; set; }
+        public decimal? longitud { get; set; }
+        public short? anio_construccion { get; set; }
+        public string? bien_asegurado { get; set; }
+        public bool? casa_esquinera { get; set; }
+        public byte? numero_plantas { get; set; }
+        public string? material_construccion { get; set; }
         public string? naturaleza { get; set; }
         public string? lindero_norte { get; set; }
         public string? lindero_sur { get; set; }
@@ -284,6 +291,7 @@ namespace Galileo_API.Models.ProGrX_Hipotecario
 
     public class FrmVivGarantiaGuardarRequest : FrmVivGarantiaPropiedad
     {
+        public bool? actualizar_caracteristicas { get; set; }
         public long id_garantia { get; set; } = 0;
         public long numero_operacion { get; set; } = 0;
         public string expediente { get; set; } = string.Empty;

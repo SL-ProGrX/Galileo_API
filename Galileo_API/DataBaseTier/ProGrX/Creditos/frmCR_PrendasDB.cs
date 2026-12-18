@@ -147,7 +147,9 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                     @Usuario,
                     @TitularTercero,
                     @TitularNombre,
-                    @Inspector;";
+                    @Inspector,
+                    @DuenoRegistralNombre,
+                    @DuenoRegistralCedula;";
 
             var parametros = CrearParametrosGuardar(request);
             var resp = EjecutarPrimerResultado(codEmpresa, sql, parametros);
@@ -203,6 +205,8 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                 Usuario = UsuarioNormalizado(request.usuario),
                 TitularTercero = request.titular_tercero,
                 TitularNombre = request.titular_nombre ?? string.Empty,
+                DuenoRegistralNombre = request.dueno_registral_nombre,
+                DuenoRegistralCedula = request.dueno_registral_cedula,
                 Inspector = request.avaluo_inspector ?? string.Empty
             };
         }
@@ -440,6 +444,8 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                 capacidad_ud_desc = ObtenerString(valores, "CAPACIDAD_UD_DESC"),
                 cilindraje_ud_desc = ObtenerString(valores, "CILINDRAJE_UD_DESC"),
                 titular_nombre = ObtenerString(valores, "Titular_Nombre"),
+                dueno_registral_nombre = ObtenerString(valores, "DUENO_REGISTRAL_NOMBRE"),
+                dueno_registral_cedula = ObtenerString(valores, "DUENO_REGISTRAL_CEDULA"),
                 titular_tercero = ObtenerInt(valores, "Titular_Tercero")
             };
 
