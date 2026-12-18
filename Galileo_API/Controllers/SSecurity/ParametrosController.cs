@@ -33,9 +33,17 @@ namespace Galileo.Controllers
         {
             var actor = User.FindFirst("UserName")?.Value ?? User.FindFirst(ClaimTypes.Name)?.Value;
             if (string.IsNullOrWhiteSpace(actor) ||
-                !string.Equals(User.FindFirst("app")?.Value, AuthApplications.SSecurity, StringComparison.OrdinalIgnoreCase) ||
-                !new SeguridadPortalDb(_config).Sys_Portal_Admin_Valid(actor))
+                !string.Equals(User.FindFirst("app")?.Value, AuthApplications.SSecurity, StringComparison.OrdinalIgnoreCase))
                 return Forbid();
+            try
+            {
+                if (!new SeguridadPortalDb(_config).Sys_Portal_Admin_Valid(actor)) return Forbid();
+            }
+            catch (Microsoft.Data.SqlClient.SqlException)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                    new { message = "No fue posible validar los permisos para actualizar el 2FA." });
+            }
             if (request.TFA_IND is null && request.TFA_METODO is null && request.APP_HABILITADA is null)
                 return BadRequest(new { message = "No se indicó ningún parámetro para actualizar." });
             if (request.TFA_METODO is not null && !Metodo2FaValido(request.TFA_METODO))

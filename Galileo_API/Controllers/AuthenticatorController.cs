@@ -1,4 +1,3 @@
-using Dapper;
 using Galileo.BusinessLogic.Auth;
 using Galileo.DataBaseTier;
 using Galileo.DataBaseTier.Auth;
@@ -34,11 +33,17 @@ public sealed class AuthenticatorController : ControllerBase
     public IActionResult Status()
     {
         if (!TryIdentity(out var userId, out _, out _)) return Forbid();
-        var enabled = repository.AppPermitida();
-        Response.Headers.CacheControl = "no-store";
-        if (!enabled) return Ok(new AuthenticatorStatusResponse(false, false));
-        try { return Ok(new AuthenticatorStatusResponse(true, repository.IsEnrolled(userId))); }
-        catch (SqlException) { return StatusCode(503); }
+        try
+        {
+            var enabled = repository.AppPermitida();
+            Response.Headers.CacheControl = "no-store";
+            if (!enabled) return Ok(new AuthenticatorStatusResponse(false, false));
+            return Ok(new AuthenticatorStatusResponse(true, repository.IsEnrolled(userId)));
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException)
+        {
+            return StatusCode(503, new { message = "No fue posible consultar la configuración de autenticación." });
+        }
     }
 
     [HttpGet("Status/{userId:int}")]
@@ -64,15 +69,12 @@ public sealed class AuthenticatorController : ControllerBase
     public async Task<IActionResult> SendEmail()
     {
         if (!TryIdentity(out var userId, out var sessionId, out var username)) return Forbid();
-        if (!repository.AppPermitida()) return NotFound();
         try
         {
+            if (!repository.AppPermitida()) return NotFound();
             if (configuration["AppSettings:EnviaEmail"] != "Y") return StatusCode(503);
             if (repository.IsEnrolled(userId)) return Conflict(new { message = "La app ya está vinculada." });
-            using var connection = new SqlConnection(configuration.GetConnectionString("DefaultConnString"));
-            var email = await connection.QuerySingleOrDefaultAsync<string>(
-                "SELECT EMAIL FROM dbo.US_USUARIOS WHERE UserID = @userId AND USUARIO = @username",
-                new { userId, username });
+            var email = await repository.ObtenerCorreoAsync(userId, username);
             if (string.IsNullOrWhiteSpace(email)) return BadRequest(new { message = "No hay un correo registrado para el usuario." });
             var code = challenges.Start(userId, sessionId, DateTime.UtcNow);
             if (code is null) return StatusCode(429, new { message = "Espere antes de solicitar otro código." });
@@ -92,11 +94,12 @@ public sealed class AuthenticatorController : ControllerBase
     public IActionResult Begin([FromBody] AuthenticatorCodeRequest request)
     {
         if (!TryIdentity(out var userId, out var sessionId, out var username)) return Forbid();
-        if (!repository.AppPermitida()) return NotFound();
-        if (!challenges.Verify(userId, sessionId, request.Code ?? "", DateTime.UtcNow))
-            return BadRequest(new { message = "El código no es válido o venció." });
+        if (request is null) return BadRequest();
         try
         {
+            if (!repository.AppPermitida()) return NotFound();
+            if (!challenges.Verify(userId, sessionId, request.Code ?? "", DateTime.UtcNow))
+                return BadRequest(new { message = "El código no es válido o venció." });
             var secret = repository.BeginEnrollment(userId);
             try
             {
@@ -119,11 +122,16 @@ public sealed class AuthenticatorController : ControllerBase
     public IActionResult Confirm([FromBody] AuthenticatorCodeRequest request)
     {
         if (!TryIdentity(out var userId, out var sessionId, out _)) return Forbid();
-        if (!repository.AppPermitida()) return NotFound();
-        if (!challenges.CanConfirm(userId, sessionId, DateTime.UtcNow)) return Forbid();
+        if (request is null) return BadRequest();
         try
         {
-            if (!repository.ConfirmEnrollment(userId, request.Code ?? ""))
+            if (!repository.AppPermitida()) return NotFound();
+            if (!challenges.CanConfirm(userId, sessionId, DateTime.UtcNow)) return Forbid();
+            var confirmation = repository.ConfirmEnrollment(userId, request.Code ?? "");
+            if (confirmation.LockedUntilUtc is DateTime lockedUntil && lockedUntil > DateTime.UtcNow)
+                return StatusCode(StatusCodes.Status429TooManyRequests,
+                    new { message = "La verificación está bloqueada temporalmente. Inténtelo de nuevo más tarde." });
+            if (!confirmation.Valid)
                 return BadRequest(new { message = "El código no es válido o venció." });
             challenges.RevokeGrant(userId);
             return NoContent();

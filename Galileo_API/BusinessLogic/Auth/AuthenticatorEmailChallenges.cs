@@ -15,8 +15,11 @@ public sealed class AuthenticatorEmailChallenges
         if (userId <= 0 || string.IsNullOrWhiteSpace(sessionId)) return null;
         lock (sync)
         {
+            if (enrollmentGrants.TryGetValue(userId, out var grant) && grant.ExpiresUtc > utcNow &&
+                !string.Equals(grant.SessionId, sessionId, StringComparison.Ordinal)) return null;
             if (challenges.TryGetValue(userId, out var old) &&
-                (old.LockedUntilUtc > utcNow || old.NextSendUtc > utcNow)) return null;
+                (old.LockedUntilUtc > utcNow || old.NextSendUtc > utcNow ||
+                 (old.ExpiresUtc > utcNow && !string.Equals(old.SessionId, sessionId, StringComparison.Ordinal)))) return null;
 
             var code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6");
             challenges[userId] = new Challenge(sessionId, Hash(userId, sessionId, code),

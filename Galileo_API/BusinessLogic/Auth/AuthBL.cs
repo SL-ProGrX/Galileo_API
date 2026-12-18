@@ -427,8 +427,8 @@ public sealed class AuthBL
 
     public AuthResponseDto BeginAppEnrollment(MfaVerifyRequest request)
     {
-        if (!_authenticator.AppPermitida())
-            return AuthenticationUnavailable("La autenticación por aplicación no está disponible. Contacte al administrador del portal.");
+        var appError = ValidateAppAvailability();
+        if (appError is not null) return appError;
         if (request is null || string.IsNullOrWhiteSpace(request.ChallengeToken) ||
             !_sessionStore.TryGetChallenge(request.ChallengeToken, AuthApplications.SSecurity, out var challenge) ||
             challenge.Purpose != "appEnrollment") return new AuthResponseDto { Status = InvalidChallengeStatus };
@@ -457,8 +457,8 @@ public sealed class AuthBL
 
     public AuthResponseDto ConfirmAppEnrollment(MfaVerifyRequest request, AuthSessionClientInfo? clientInfo)
     {
-        if (!_authenticator.AppPermitida())
-            return AuthenticationUnavailable("La autenticación por aplicación no está disponible. Contacte al administrador del portal.");
+        var appError = ValidateAppAvailability();
+        if (appError is not null) return appError;
         if (request is null || string.IsNullOrWhiteSpace(request.ChallengeToken) ||
             !_sessionStore.TryGetChallenge(request.ChallengeToken, AuthApplications.SSecurity, out var challenge) ||
             challenge.Purpose != "appEnrollment" ||
@@ -466,7 +466,10 @@ public sealed class AuthBL
             return new AuthResponseDto { Status = InvalidChallengeStatus };
         try
         {
-            if (!_authenticator.ConfirmEnrollment(challenge.User.UserId, request.Codigo ?? ""))
+            var confirmation = _authenticator.ConfirmEnrollment(challenge.User.UserId, request.Codigo ?? "");
+            if (confirmation.LockedUntilUtc is DateTime lockedUntil && lockedUntil > DateTime.UtcNow)
+                return MfaLocked(lockedUntil);
+            if (!confirmation.Valid)
             {
                 _sessionStore.RegisterChallengeFailure(challenge.Token, AuthApplications.SSecurity);
                 return new AuthResponseDto { Status = InvalidCodeStatus };
@@ -575,10 +578,12 @@ public sealed class AuthBL
         string application,
         AuthSessionStore.ChallengeState challenge)
     {
-        if (!IsSSecurity(application) || !_authenticator.AppPermitida())
+        if (!IsSSecurity(application))
             return AuthenticationUnavailable("La autenticación por aplicación no está disponible. Contacte al administrador del portal.");
         try
         {
+            if (!_authenticator.AppPermitida())
+                return AuthenticationUnavailable("La autenticación por aplicación no está disponible. Contacte al administrador del portal.");
             var result = _authenticator.Verify(challenge.User.UserId, request.Codigo.Trim());
             if (result.LockedUntilUtc is DateTime lockedUntil && lockedUntil > DateTime.UtcNow)
             {
@@ -611,6 +616,20 @@ public sealed class AuthBL
     {
         var seconds = (int)Math.Max(1, Math.Ceiling((DateTime.SpecifyKind(lockedUntilUtc, DateTimeKind.Utc) - DateTime.UtcNow).TotalSeconds));
         return new AuthResponseDto { Status = "mfaLocked", RetryAfterSeconds = seconds };
+    }
+
+    private AuthResponseDto? ValidateAppAvailability()
+    {
+        try
+        {
+            return _authenticator.AppPermitida()
+                ? null
+                : AuthenticationUnavailable("La autenticación por aplicación no está disponible. Contacte al administrador del portal.");
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException)
+        {
+            return AuthenticationUnavailable("No fue posible consultar la configuración de autenticación.");
+        }
     }
 
     public async Task<AuthResponseDto> ResendMfaAsync(MfaResendRequest request, string application)

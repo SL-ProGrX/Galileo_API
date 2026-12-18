@@ -29,6 +29,29 @@ public class AuthenticatorEmailChallengesTests
     }
 
     [Fact]
+    public void OtherSessionCannotReplaceAnUnexpiredCode()
+    {
+        var store = new AuthenticatorEmailChallenges();
+        var now = DateTime.UtcNow;
+        var code = store.Start(4, "session-1", now)!;
+        Assert.Null(store.Start(4, "session-2", now.AddMinutes(3)));
+        Assert.True(store.Verify(4, "session-1", code, now.AddMinutes(3)));
+        Assert.NotNull(store.Start(4, "session-2", now.AddMinutes(9)));
+    }
+
+    [Fact]
+    public void OtherSessionCannotReplaceAnActiveEnrollmentGrant()
+    {
+        var store = new AuthenticatorEmailChallenges();
+        var now = DateTime.UtcNow;
+        var code = store.Start(4, "session-1", now)!;
+        Assert.True(store.Verify(4, "session-1", code, now));
+        Assert.Null(store.Start(4, "session-2", now.AddMinutes(3)));
+        Assert.True(store.CanConfirm(4, "session-1", now.AddMinutes(3)));
+        Assert.NotNull(store.Start(4, "session-2", now.AddMinutes(6)));
+    }
+
+    [Fact]
     public void ExpiredAndRepeatedAttemptsAreRejected()
     {
         var store = new AuthenticatorEmailChallenges();

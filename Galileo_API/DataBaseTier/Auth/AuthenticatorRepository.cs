@@ -26,7 +26,16 @@ public sealed class AuthenticatorRepository
     public bool AppPermitida()
     {
         using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
-        return connection.QuerySingle<bool>("SELECT APP_HABILITADA FROM dbo.US_PARAMETROS");
+        return connection.QuerySingle<bool?>("SELECT APP_HABILITADA FROM dbo.US_PARAMETROS")
+            ?? throw new InvalidOperationException("La configuración de autenticación por app no es válida.");
+    }
+
+    public async Task<string?> ObtenerCorreoAsync(int userId, string username)
+    {
+        using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
+        return await connection.QuerySingleOrDefaultAsync<string>(
+            "SELECT EMAIL FROM dbo.US_USUARIOS WHERE UserID = @userId AND USUARIO = @username",
+            new { userId, username });
     }
 
     public bool Reset(int userId, string actor)
@@ -117,7 +126,7 @@ public sealed class AuthenticatorRepository
         }
     }
 
-    public bool ConfirmEnrollment(int userId, string code)
+    public AuthenticatorEnrollmentVerification ConfirmEnrollment(int userId, string code)
     {
         var protector = CreateProtector();
         using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
@@ -128,9 +137,11 @@ public sealed class AuthenticatorRepository
             FROM dbo.PGX_Authenticator WITH (UPDLOCK, HOLDLOCK) WHERE UserID = @userId
             """, new { userId }, transaction);
         var now = DateTime.UtcNow;
+        if (row?.LockedUntilUtc > now)
+            return new(false, row.LockedUntilUtc);
         if (row?.PendingSecretEncrypted is null || row.SecretEncrypted is not null ||
-            row.PendingExpiresUtc <= now || row.PendingExpiresUtc is null || row.LockedUntilUtc > now)
-            return false;
+            row.PendingExpiresUtc <= now || row.PendingExpiresUtc is null)
+            return new(false, null);
 
         var secret = protector.Unprotect(row.PendingSecretEncrypted, userId);
         long? step;
@@ -143,6 +154,7 @@ public sealed class AuthenticatorRepository
             CryptographicOperations.ZeroMemory(secret);
         }
 
+        DateTime? lockedUntil = null;
         if (step.HasValue)
         {
             connection.Execute("""
@@ -164,9 +176,9 @@ public sealed class AuthenticatorRepository
             if (logged != 1) throw new InvalidOperationException("No fue posible registrar la vinculación.");
         }
         else
-            RegistrarIntentoFallido(connection, transaction, userId);
+            lockedUntil = RegistrarIntentoFallido(connection, transaction, userId);
         transaction.Commit();
-        return step.HasValue;
+        return new(step.HasValue, lockedUntil);
     }
 
     public AuthenticatorVerification Verify(int userId, string code)
@@ -260,3 +272,4 @@ public sealed class AuthenticatorRepository
 }
 
 public sealed record AuthenticatorVerification(bool Valid, DateTime? LockedUntilUtc, int? AttemptsRemaining);
+public sealed record AuthenticatorEnrollmentVerification(bool Valid, DateTime? LockedUntilUtc);
