@@ -189,4 +189,40 @@
         public string? id { get; set; }
         public int attachmentCount { get; set; }
     }
+
+    /// <summary>Respuesta de "listar adjuntos del ticket" de Zoho Desk.</summary>
+    public class ZohoListaAdjuntos
+    {
+        public List<AttachmentsLista>? data { get; set; }
+    }
+
+    /// <summary>Respuesta de "listar comentarios del ticket" de Zoho Desk.</summary>
+    public class ZohoComentarios
+    {
+        public List<ZohoComentario>? data { get; set; }
+    }
+
+    public class ZohoComentario
+    {
+        public string? content { get; set; }
+        public List<AttachmentsLista>? attachments { get; set; }
+    }
+
+    /// <summary>Respuesta de "listar archivos de una carpeta" de Zoho WorkDrive (formato JSON:API).</summary>
+    public class WorkDriveArchivos
+    {
+        public List<WorkDriveArchivo>? data { get; set; }
+    }
+
+    public class WorkDriveArchivo
+    {
+        public string? id { get; set; }
+        public WorkDriveAtributos? attributes { get; set; }
+    }
+
+    public class WorkDriveAtributos
+    {
+        public string? name { get; set; }
+        public bool is_folder { get; set; }
+    }
 }

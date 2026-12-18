@@ -112,6 +112,22 @@ namespace Galileo.Models.ProGrX.Credito
         public string? nombre { get; set; }
     }
 
+    /// <summary>
+    /// Sanción activa de Beneficios asociada a la persona consultada.
+    /// </summary>
+    public sealed class CrConsultaSancionData
+    {
+        public int sancion_id { get; set; }
+        public string tipo_sancion { get; set; } = string.Empty;
+        public string? tipo_descripcion { get; set; }
+        public DateTime? fecha_inicio { get; set; }
+        public DateTime? fecha_corte { get; set; }
+        public decimal? monto { get; set; }
+        public string? notas { get; set; }
+        public string? cod_beneficio { get; set; }
+        public int? consec { get; set; }
+    }
+
     public class CrConsultaCrdData
     {
         public string? cedulax { get; set; }
@@ -150,6 +166,11 @@ namespace Galileo.Models.ProGrX.Credito
         public string? estadoMensajesCaption { get; set; }
         public string? estadoCobrosCaption { get; set; }
         public string? estadoAdvertenciaCaption { get; set; }
+        // Sanciones activas de Beneficios
+        public int indsanciones { get; set; }
+        public string? sancionesCaption { get; set; }
+        public string? sancionesToolTip { get; set; }
+        public List<CrConsultaSancionData> sanciones { get; set; } = new();
         // Patronal / cajas
         public decimal? cajas_saldo_favor { get; set; }
         public decimal? pat_garantia_total { get; set; }

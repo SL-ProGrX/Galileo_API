@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Galileo_API.Filters;
 using Galileo.BusinessLogic.ProGrX_Beneficios;
 using Galileo.Models;
 using Galileo.Models.AF;
@@ -47,6 +48,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>[PENDIENTE] Guardado central del beneficio (requiere dependencias no migradas).</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.ModificaExpediente)]
         [HttpPost("BeneficioIntegralGeneral_Guardar")]
         public Task<ErrorDto<BeneficioGeneralDatos>> BeneficioIntegralGeneral_Guardar(int CodCliente, string fuente, [FromBody] BeneficioGeneralDatos beneficioGeneral)
             => _bl.BeneficioIntegralGeneral_Guardar(CodCliente, fuente, beneficioGeneral);
@@ -60,6 +62,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>[PENDIENTE] Notificación de resolución por correo (requiere servidor de reportes).</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.ModificaExpediente)]
         [HttpPost("BeneficioNotificaResolucion_Enviar")]
         public Task<ErrorDto> BeneficioNotificaResolucion_Enviar([FromBody] List<DocArchivoBeneIntegralDto> info)
             => _bl.BeneficioNotificaResolucion_Enviar(info);
@@ -103,6 +106,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Guarda el registro de mora del beneficio.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.ModificaExpediente)]
         [HttpPost("BeneRegistroMora_Guardar")]
         public ErrorDto BeneRegistroMora_Guardar(int CodCliente, [FromBody] BeneRegistroMoraGuardar cobroMora)
             => _bl.BeneRegistroMora_Guardar(CodCliente, cobroMora);
@@ -110,6 +114,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Registra el correo de cobro de mora con sus archivos PDF (hasta 3).</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.ModificaExpediente)]
         [HttpPost("BeneRegistroMora_Enviar")]
         public Task<ErrorDto> BeneRegistroMora_Enviar([FromBody] List<DocArchivoBeneIntegralDto> info)
             => _bl.BeneRegistroMora_Enviar(info);

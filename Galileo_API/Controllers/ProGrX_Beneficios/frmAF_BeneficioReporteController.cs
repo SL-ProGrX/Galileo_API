@@ -30,5 +30,29 @@ namespace Galileo_API.Controllers.ProGrX_Beneficios
         [HttpGet("BeneficioLista_Obtener")]
         public ErrorDto<List<AfiBeneficiosData>> BeneficioLista_Obtener(int CodCliente)
             => _bl.BeneficioLista_Obtener(CodCliente);
+
+        /// <summary>Beneficios de desastre para el filtro del informe.</summary>
+        [Authorize]
+        [HttpGet("DesastreBeneficioLista_Obtener")]
+        public ErrorDto<List<AfiBeneDesastreBeneficioData>> DesastreBeneficioLista_Obtener(int CodCliente)
+            => _bl.DesastreBeneficioLista_Obtener(CodCliente);
+
+        /// <summary>Catálogo de estados de beneficios.</summary>
+        [Authorize]
+        [HttpGet("EstadoLista_Obtener")]
+        public ErrorDto<List<AfiBeneficiosData>> EstadoLista_Obtener(int CodCliente)
+            => _bl.EstadoLista_Obtener(CodCliente);
+
+        /// <summary>Formularios dinámicos vigentes.</summary>
+        [Authorize]
+        [HttpGet("FormularioLista_Obtener")]
+        public ErrorDto<List<AfiBeneFormularioItemData>> FormularioLista_Obtener(int CodCliente)
+            => _bl.FormularioLista_Obtener(CodCliente);
+
+        /// <summary>Informe de beneficios por desastre, una fila por expediente.</summary>
+        [Authorize]
+        [HttpPost("DesastreReporte_Obtener")]
+        public ErrorDto<List<AfiBeneDesastreReporteData>> DesastreReporte_Obtener([FromBody] AfiBeneDesastreFiltros filtros)
+            => _bl.DesastreReporte_Obtener(filtros);
     }
 }

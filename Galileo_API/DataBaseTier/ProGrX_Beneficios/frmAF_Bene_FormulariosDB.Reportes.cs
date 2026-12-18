@@ -2,11 +2,14 @@ using Dapper;
 using Galileo.Models.AF;
 using Galileo.Models.ERROR;
 using System.Data;
+using System.Globalization;
 
 namespace Galileo.DataBaseTier.ProGrX_Beneficios
 {
     public partial class FrmAfBeneFormulariosDB
     {
+        private static readonly string[] FormatosFechaFiltro = { "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd" };
+
         /// <summary>
         /// Obtiene el reporte pivote de respuestas de un formulario mediante SP.
         /// </summary>
@@ -18,11 +21,30 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                 (object)connection.Query("spBene_W_FormRespuestasPivot", new
                 {
                     ID_FORM = datos.id_frm,
-                    FechaInicio = datos.fechaInicio,
-                    FechaFin = datos.fechaFin
+                    FechaInicio = LeerFechaFiltro(datos.fechaInicio),
+                    // El SP filtra REGISTRO_FECHA (datetime) <= @FechaFin (date, 00:00):
+                    // se envía el día siguiente para incluir completo el último día.
+                    FechaFin = LeerFechaFiltro(datos.fechaFin)?.AddDays(1)
                 }, commandType: CommandType.StoredProcedure).ToList());
 
             return result;
+        }
+
+        /// <summary>
+        /// Convierte una fecha de filtro en formato ISO a fecha sin hora; vacío equivale a sin filtro.
+        /// </summary>
+        private static DateTime? LeerFechaFiltro(string? valor)
+        {
+            if (string.IsNullOrWhiteSpace(valor))
+            {
+                return null;
+            }
+
+            return DateTime.ParseExact(
+                valor,
+                FormatosFechaFiltro,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None).Date;
         }
 
         /// <summary>

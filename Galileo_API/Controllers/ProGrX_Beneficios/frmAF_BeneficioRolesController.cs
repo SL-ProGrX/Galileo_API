@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Galileo.Models.AF;
@@ -50,7 +51,27 @@ namespace Galileo_API.Controllers.ProGrX_Beneficios
         [ValidateAntiForgeryToken]
         [HttpPost("GrupoUsuario_Insertar")]
         public ErrorDto GrupoUsuario_Insertar(int CodCliente, string usuario, string cod_grupo)
-            => _bl.GrupoUsuario_Insertar(CodCliente, usuario, cod_grupo);
+            => _bl.GrupoUsuario_Insertar(CodCliente, usuario, cod_grupo, UsuarioSesion());
+
+        /// <summary>Permisos del rol en todas las categorías.</summary>
+        [HttpGet("GrupoPermisos_Obtener")]
+        public ErrorDto<List<BeneGrupoPermisoDto>> GrupoPermisos_Obtener(int CodCliente, string cod_grupo)
+            => _bl.GrupoPermisos_Obtener(CodCliente, cod_grupo);
+
+        /// <summary>Guarda los permisos del rol en una categoría.</summary>
+        [ValidateAntiForgeryToken]
+        [HttpPost("GrupoPermiso_Guardar")]
+        public ErrorDto GrupoPermiso_Guardar(int CodCliente, [FromBody] BeneGrupoPermisoDto permiso)
+            => _bl.GrupoPermiso_Guardar(CodCliente, permiso, UsuarioSesion());
+
+        /// <summary>Copia los permisos del rol a todos sus miembros.</summary>
+        [ValidateAntiForgeryToken]
+        [HttpPost("GrupoPermisos_AplicarMiembros")]
+        public ErrorDto GrupoPermisos_AplicarMiembros(int CodCliente, string cod_grupo)
+            => _bl.GrupoPermisos_AplicarMiembros(CodCliente, cod_grupo, UsuarioSesion());
+
+        private string UsuarioSesion()
+            => User.FindFirst(ClaimTypes.Name)?.Value ?? User.FindFirst("UserName")?.Value ?? string.Empty;
 
         /// <summary>Desasocia un usuario de un grupo de beneficios.</summary>
         [ValidateAntiForgeryToken]

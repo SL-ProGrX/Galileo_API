@@ -26,8 +26,9 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
         private static readonly TimeSpan DesfaseCostaRica = TimeSpan.FromHours(-6);
 
         // ZohoDB se instancia en cada petición, por eso el access token se conserva de forma estática.
+        // Se guarda un token por credencial, porque Desk y WorkDrive usan refresh tokens distintos.
         private static readonly Lock _tokenLock = new();
-        private static ZohoTokenEnCache? _tokenEnCache;
+        private static readonly Dictionary<string, ZohoTokenEnCache> _tokensEnCache = [];
 
         /// <summary>
         /// Obtiene un ticket puntual de Zoho Desk por su identificador numérico.
@@ -80,12 +81,12 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
         /// Obtiene un token de acceso a la API de Zoho Desk usando credenciales externas a appsettings.
         /// El token se reutiliza mientras siga vigente, porque Zoho limita cuántos se pueden generar.
         /// </summary>
-        private string? ObtenerTokenZoho(HttpClient httpClient, out string? errorDetail)
+        private string? ObtenerTokenZoho(HttpClient httpClient, out string? errorDetail, string refreshTokenConfigKey = "Zoho:refresh_token")
         {
             errorDetail = null;
             try
             {
-                var refreshToken = _config["Zoho:refresh_token"] ?? string.Empty;
+                var refreshToken = _config[refreshTokenConfigKey] ?? string.Empty;
                 var clientId = _config["Zoho:client_id"] ?? string.Empty;
                 var clientSecret = _config["Zoho:client_secret"] ?? string.Empty;
                 var grantType = _config["Zoho:grant_type"] ?? "refresh_token";
@@ -135,11 +136,10 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
             errorDetail = null;
             lock (_tokenLock)
             {
-                if (_tokenEnCache is not null &&
-                    _tokenEnCache.Credencial == credencial &&
-                    _tokenEnCache.VenceUtc > DateTime.UtcNow)
+                if (_tokensEnCache.TryGetValue(credencial, out var guardado) &&
+                    guardado.VenceUtc > DateTime.UtcNow)
                 {
-                    return _tokenEnCache.AccessToken;
+                    return guardado.AccessToken;
                 }
 
                 var (zohoAuth, error) = solicitar();
@@ -149,7 +149,7 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                     return null;
                 }
 
-                _tokenEnCache = new ZohoTokenEnCache(
+                _tokensEnCache[credencial] = new ZohoTokenEnCache(
                     credencial,
                     zohoAuth.access_token,
                     DateTime.UtcNow.AddSeconds(zohoAuth.expires_in - SegundosMargenToken));
@@ -200,7 +200,7 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
 
             lock (_tokenLock)
             {
-                _tokenEnCache = null;
+                _tokensEnCache.Clear();
             }
         }
 
