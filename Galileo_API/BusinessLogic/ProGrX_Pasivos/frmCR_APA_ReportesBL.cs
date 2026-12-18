@@ -39,6 +39,21 @@ namespace Galileo_API.BusinessLogic.ProGrX_Pasivos
             return _db.CR_APA_Reportes_SaldosCorte_Obtener(codEmpresa, fechaCorte);
         }
 
+        public ErrorDto<List<CrApaReportesAuxiliarDetalle>> CR_APA_Reportes_AuxiliarDetallado_Obtener(int codEmpresa, DateTime fechaCorte)
+        {
+            return _db.CR_APA_Reportes_AuxiliarDetallado_Obtener(codEmpresa, fechaCorte);
+        }
+
+        public ErrorDto<List<CrApaReportesProyeccion>> CR_APA_Reportes_ProyeccionFlujos_Generar(int codEmpresa, DateTime fechaCorte)
+        {
+            return _db.CR_APA_Reportes_ProyeccionFlujos_Generar(codEmpresa, fechaCorte);
+        }
+
+        public ErrorDto<List<CrApaReportesResumenLinea>> CR_APA_Reportes_ResumenLinea_Obtener(int codEmpresa, DateTime fechaCorte)
+        {
+            return _db.CR_APA_Reportes_ResumenLinea_Obtener(codEmpresa, fechaCorte);
+        }
+
         public ErrorDto<int> CR_APA_Reportes_AuxiliarCorte_Existe(int codEmpresa, DateTime fechaCorte)
         {
             return _db.CR_APA_Reportes_AuxiliarCorte_Existe(codEmpresa, fechaCorte);
