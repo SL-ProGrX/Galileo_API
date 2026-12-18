@@ -62,15 +62,9 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             if (request.lineas == null || request.lineas.Count == 0)
                 return DbHelper.ErrorResponse("El archivo no contiene líneas para procesar.", -2);
 
-            for (int i = 0; i < request.lineas.Count; i++)
-            {
-                var linea = request.lineas[i];
-                if (linea == null || string.IsNullOrWhiteSpace(linea.cedula))
-                {
-                    var fila = linea is { linea: > 0 } ? linea.linea + 1L : i + 2L;
-                    return DbHelper.ErrorResponse($"Fila {fila}: indique la cédula.", -2);
-                }
-            }
+            var errorLineas = ValidarLineasCarga(request.lineas);
+            if (errorLineas is not null)
+                return errorLineas;
 
             try
             {
@@ -126,6 +120,21 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             {
                 return DbHelper.ErrorResponse($"Error al cargar el detalle de prevista: {ex.Message}", -1);
             }
+        }
+
+        private static ErrorDto? ValidarLineasCarga(List<CrPolProcPrevistaDetalleLineaModel> lineas)
+        {
+            for (int i = 0; i < lineas.Count; i++)
+            {
+                var linea = lineas[i];
+                if (linea is not null && !string.IsNullOrWhiteSpace(linea.cedula))
+                    continue;
+
+                var fila = linea is { linea: > 0 } ? linea.linea + 1L : i + 2L;
+                return DbHelper.ErrorResponse($"Fila {fila}: indique la cédula.", -2);
+            }
+
+            return null;
         }
 
         /// <summary>
