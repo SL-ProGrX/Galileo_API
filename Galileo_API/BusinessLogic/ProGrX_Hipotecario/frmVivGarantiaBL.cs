@@ -628,6 +628,26 @@ namespace Galileo_API.BusinessLogic.ProGrX_Hipotecario
             ];
         }
 
+        private static string? ValidarCaracteristicas(FrmVivGarantiaPropiedad datos)
+        {
+            if (datos.latitud is < -90 or > 90 || datos.longitud is < -180 or > 180)
+            {
+                return "La latitud debe estar entre -90 y 90 y la longitud entre -180 y 180.";
+            }
+
+            if (datos.anio_construccion is < 1000 or > 9999)
+            {
+                return "El año de construcción debe tener cuatro dígitos.";
+            }
+
+            if (!string.IsNullOrWhiteSpace(datos.bien_asegurado) && datos.bien_asegurado.Trim() is not ("Casa" or "Lote"))
+            {
+                return "El bien asegurado debe ser Casa o Lote.";
+            }
+
+            return datos.numero_plantas is < 1 or > 2 ? "Seleccione una o dos plantas." : null;
+        }
+
         private static ErrorDto<FrmVivGarantiaGuardarResponse> ValidarGarantiaGuardar(
             FrmVivGarantiaGuardarRequest request)
         {
@@ -651,6 +671,12 @@ namespace Galileo_API.BusinessLogic.ProGrX_Hipotecario
             if (string.IsNullOrWhiteSpace(request.num_plano_catastro))
             {
                 return CrearErrorGuardar("Debe ingresar un número de plano catastro.");
+            }
+
+            var errorPropiedad = ValidarCaracteristicas(request);
+            if (errorPropiedad != null)
+            {
+                return CrearErrorGuardar(errorPropiedad);
             }
 
             if (request.area_finca <= 0)

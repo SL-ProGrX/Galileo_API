@@ -408,6 +408,13 @@ WHERE IdGarantia = @id_garantia
                         RTRIM(ISNULL(VGarantia.TipoDerecho, '')) AS tipo_derecho,
                         RTRIM(ISNULL(VGarantia.NumPlanoCatastro, '')) AS num_plano_catastro,
                         ISNULL(VGarantia.AreaFinca, 0) AS area_finca,
+                        VGarantia.Latitud AS latitud,
+                        VGarantia.Longitud AS longitud,
+                        VGarantia.AnioConstruccion AS anio_construccion,
+                        VGarantia.BienAsegurado AS bien_asegurado,
+                        VGarantia.CasaEsquinera AS casa_esquinera,
+                        VGarantia.NumeroPlantas AS numero_plantas,
+                        VGarantia.MaterialConstruccion AS material_construccion,
                         VGarantia.Naturaleza AS naturaleza,
                         VGarantia.LinderoNorte AS lindero_norte,
                         VGarantia.LinderoSur AS lindero_sur,
@@ -969,12 +976,19 @@ WHERE IdGarantia = @id_garantia
         }
 
         private static void GuardarPropiedad(
-            IDbConnection conn, IDbTransaction transaccion, long idGarantia, FrmVivGarantiaPropiedad datos)
+            IDbConnection conn, IDbTransaction transaccion, long idGarantia, FrmVivGarantiaGuardarRequest datos)
         {
             // Los clientes anteriores omiten estos campos. Una cadena vacía borra el valor.
             const string sql = @"
                 UPDATE dbo.ViviendaGarantia
-                SET Naturaleza = CASE WHEN @naturaleza IS NULL THEN Naturaleza ELSE NULLIF(@naturaleza, '') END,
+                SET Latitud = CASE WHEN @actualizar_caracteristicas = 1 THEN @latitud ELSE COALESCE(@latitud, Latitud) END,
+                    Longitud = CASE WHEN @actualizar_caracteristicas = 1 THEN @longitud ELSE COALESCE(@longitud, Longitud) END,
+                    AnioConstruccion = CASE WHEN @actualizar_caracteristicas = 1 THEN @anio_construccion ELSE COALESCE(@anio_construccion, AnioConstruccion) END,
+                    BienAsegurado = CASE WHEN @actualizar_caracteristicas = 1 THEN @bien_asegurado ELSE COALESCE(@bien_asegurado, BienAsegurado) END,
+                    CasaEsquinera = CASE WHEN @actualizar_caracteristicas = 1 THEN @casa_esquinera ELSE COALESCE(@casa_esquinera, CasaEsquinera) END,
+                    NumeroPlantas = CASE WHEN @actualizar_caracteristicas = 1 THEN @numero_plantas ELSE COALESCE(@numero_plantas, NumeroPlantas) END,
+                    MaterialConstruccion = CASE WHEN @actualizar_caracteristicas = 1 THEN @material_construccion ELSE COALESCE(@material_construccion, MaterialConstruccion) END,
+                    Naturaleza = CASE WHEN @naturaleza IS NULL THEN Naturaleza ELSE NULLIF(@naturaleza, '') END,
                     LinderoNorte = CASE WHEN @lindero_norte IS NULL THEN LinderoNorte ELSE NULLIF(@lindero_norte, '') END,
                     LinderoSur = CASE WHEN @lindero_sur IS NULL THEN LinderoSur ELSE NULLIF(@lindero_sur, '') END,
                     LinderoEste = CASE WHEN @lindero_este IS NULL THEN LinderoEste ELSE NULLIF(@lindero_este, '') END,
@@ -989,6 +1003,14 @@ WHERE IdGarantia = @id_garantia
             conn.Execute(sql, new
             {
                 idGarantia,
+                datos.actualizar_caracteristicas,
+                datos.latitud,
+                datos.longitud,
+                datos.anio_construccion,
+                bien_asegurado = TextoONulo(datos.bien_asegurado),
+                datos.casa_esquinera,
+                datos.numero_plantas,
+                material_construccion = TextoONulo(datos.material_construccion),
                 naturaleza = datos.naturaleza?.Trim(),
                 lindero_norte = datos.lindero_norte?.Trim(),
                 lindero_sur = datos.lindero_sur?.Trim(),

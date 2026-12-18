@@ -640,6 +640,7 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         [System.Text.Json.Serialization.JsonRequired]
         public int fiadores { get; set; }
         public string contrato { get; set; } = string.Empty;
+        public string cod_oficina { get; set; } = string.Empty;
         public string no_op_crm { get; set; } = string.Empty;
         [System.Text.Json.Serialization.JsonRequired]
         public decimal monto { get; set; }
@@ -1352,6 +1353,7 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
     {
         public string usuario { get; set; } = string.Empty;
         public string cod_preanalisis { get; set; } = string.Empty;
+        public string cod_oficina { get; set; } = string.Empty;
         public string comite { get; set; } = string.Empty;
         /// <summary>Texto del comité seleccionado (cboComite.Text), usado en la bitácora.</summary>
         public string comite_desc { get; set; } = string.Empty;

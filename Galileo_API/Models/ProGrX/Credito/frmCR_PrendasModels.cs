@@ -62,6 +62,8 @@ namespace Galileo_API.Models.ProGrX.Credito
         public string capacidad_ud_desc { get; set; } = string.Empty;
         public string cilindraje_ud_desc { get; set; } = string.Empty;
         public string titular_nombre { get; set; } = string.Empty;
+        public string dueno_registral_nombre { get; set; } = string.Empty;
+        public string dueno_registral_cedula { get; set; } = string.Empty;
         public int titular_tercero { get; set; } = 0;
         public int pe_indica { get; set; } = 0;
         public int pe_id { get; set; } = 0;
@@ -232,6 +234,10 @@ namespace Galileo_API.Models.ProGrX.Credito
         public string usuario { get; set; } = string.Empty;
         public int titular_tercero { get; set; } = 0;
         public string titular_nombre { get; set; } = string.Empty;
+        [System.ComponentModel.DataAnnotations.StringLength(200)]
+        public string? dueno_registral_nombre { get; set; }
+        [System.ComponentModel.DataAnnotations.StringLength(20)]
+        public string? dueno_registral_cedula { get; set; }
         public string avaluo_inspector { get; set; } = string.Empty;
         public bool es_vehicular { get; set; } = false;
     }

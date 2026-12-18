@@ -245,6 +245,20 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 var exp = request.cod_preanalisis.Trim();
                 var comite = request.comite?.Trim() ?? string.Empty;
 
+                const string sqlOficina = @"
+                    SELECT COUNT(*)
+                    FROM dbo.CRD_PREA_PREANALISIS P
+                    INNER JOIN dbo.SIF_OFICINAS O ON O.COD_OFICINA = P.COD_OFICINA
+                    WHERE P.COD_PREANALISIS = @Expediente AND O.ESTADO = 1
+                      AND P.COD_OFICINA = @Oficina";
+                if (string.IsNullOrWhiteSpace(request.cod_oficina) ||
+                    connection.ExecuteScalar<int>(sqlOficina, new { Expediente = exp, Oficina = request.cod_oficina.Trim() }) == 0)
+                {
+                    response.Code = -1;
+                    response.Description = "Seleccione una oficina activa en Salarios y guarde el cambio antes de asignar el comité.";
+                    return response;
+                }
+
                 var configuracionComite = connection.QueryFirstOrDefault<(bool RequiereAdjunto, bool ApruebaPantallaPrincipal)>(
                     @"select cast(isnull(ADJUNTO_OBLIGATORIO,0) as bit) RequiereAdjunto,
                              cast(isnull(APRUEBA_PANTALLA_PRINCIPAL,0) as bit) ApruebaPantallaPrincipal
