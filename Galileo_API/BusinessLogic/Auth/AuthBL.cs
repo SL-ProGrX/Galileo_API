@@ -526,35 +526,8 @@ public sealed class AuthBL
 
         if (challenge.Methods.Contains("APP", StringComparer.OrdinalIgnoreCase))
         {
-            if (!IsSSecurity(application) || !_authenticator.AppPermitida())
-                return AuthenticationUnavailable("La autenticación por aplicación no está disponible. Contacte al administrador del portal.");
-            try
-            {
-                var result = _authenticator.Verify(challenge.User.UserId, request.Codigo.Trim());
-                if (result.LockedUntilUtc is DateTime lockedUntil && lockedUntil > DateTime.UtcNow)
-                {
-                    _sessionStore.TryConsumeChallenge(request.ChallengeToken, application, out _);
-                    return MfaLocked(lockedUntil);
-                }
-                if (!result.Valid)
-                {
-                    _sessionStore.RegisterChallengeFailure(request.ChallengeToken, application);
-                    return new AuthResponseDto
-                    {
-                        Status = InvalidCodeStatus,
-                        Detail = result.AttemptsRemaining switch
-                        {
-                            1 => "Código incorrecto. Te queda un intento antes de que se bloquee la verificación durante 15 minutos.",
-                            > 1 => $"Código incorrecto. Te quedan {result.AttemptsRemaining} intentos antes del bloqueo.",
-                            _ => null,
-                        },
-                    };
-                }
-            }
-            catch (Exception ex) when (ex is SqlException or InvalidOperationException or CryptographicException)
-            {
-                return AuthenticationUnavailable("No fue posible verificar el código de la aplicación autenticadora.");
-            }
+            var error = VerifyAppMfa(request, application, challenge);
+            if (error is not null) return error;
         }
         else
         {
@@ -593,6 +566,43 @@ public sealed class AuthBL
         }
     }
 
+    private AuthResponseDto? VerifyAppMfa(
+        MfaVerifyRequest request,
+        string application,
+        AuthSessionStore.ChallengeState challenge)
+    {
+        if (!IsSSecurity(application) || !_authenticator.AppPermitida())
+            return AuthenticationUnavailable("La autenticación por aplicación no está disponible. Contacte al administrador del portal.");
+        try
+        {
+            var result = _authenticator.Verify(challenge.User.UserId, request.Codigo.Trim());
+            if (result.LockedUntilUtc is DateTime lockedUntil && lockedUntil > DateTime.UtcNow)
+            {
+                _sessionStore.TryConsumeChallenge(request.ChallengeToken, application, out _);
+                return MfaLocked(lockedUntil);
+            }
+            if (!result.Valid)
+            {
+                _sessionStore.RegisterChallengeFailure(request.ChallengeToken, application);
+                return new AuthResponseDto
+                {
+                    Status = InvalidCodeStatus,
+                    Detail = result.AttemptsRemaining switch
+                    {
+                        1 => "Código incorrecto. Te queda un intento antes de que se bloquee la verificación durante 15 minutos.",
+                        > 1 => $"Código incorrecto. Te quedan {result.AttemptsRemaining} intentos antes del bloqueo.",
+                        _ => null,
+                    },
+                };
+            }
+            return null;
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException or CryptographicException)
+        {
+            return AuthenticationUnavailable("No fue posible verificar el código de la aplicación autenticadora.");
+        }
+    }
+
     private static AuthResponseDto MfaLocked(DateTime lockedUntilUtc)
     {
         var seconds = (int)Math.Max(1, Math.Ceiling((DateTime.SpecifyKind(lockedUntilUtc, DateTimeKind.Utc) - DateTime.UtcNow).TotalSeconds));
@@ -611,12 +621,7 @@ public sealed class AuthBL
 
         if (!_sessionStore.TryStartMfaResend(request.ChallengeToken, application, out var retryAfterSeconds))
         {
-            return new AuthResponseDto
-            {
-                Status = retryAfterSeconds > 0 ? "mfaResendCooldown" : InvalidChallengeStatus,
-                Detail = retryAfterSeconds > 0 ? $"Puede solicitar otro código en {retryAfterSeconds} segundos." : null,
-                RetryAfterSeconds = retryAfterSeconds > 0 ? retryAfterSeconds : null,
-            };
+            return CreateMfaResendCooldownResponse(retryAfterSeconds);
         }
 
         var resendSucceeded = false;
@@ -647,6 +652,16 @@ public sealed class AuthBL
         {
             _sessionStore.CompleteMfaResend(request.ChallengeToken, application, resendSucceeded);
         }
+    }
+
+    private static AuthResponseDto CreateMfaResendCooldownResponse(int retryAfterSeconds)
+    {
+        return new AuthResponseDto
+        {
+            Status = retryAfterSeconds > 0 ? "mfaResendCooldown" : InvalidChallengeStatus,
+            Detail = retryAfterSeconds > 0 ? $"Puede solicitar otro código en {retryAfterSeconds} segundos." : null,
+            RetryAfterSeconds = retryAfterSeconds > 0 ? retryAfterSeconds : null,
+        };
     }
 
     public AuthResponseDto CambiarContrasenaVencida(PasswordChangeRequest request)
