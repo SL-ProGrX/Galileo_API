@@ -25,12 +25,12 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
         {
             if (request.corte is null || string.IsNullOrWhiteSpace(request.cod_poliza))
             {
-                return DbHelper.CreateErrorResponse<string>("Indique la póliza y el corte.");
+                return DbHelper.CreateErrorResponse<string>("Indique la póliza y el corte.", -2);
             }
 
-            if (request.registros.Count == 0)
+            if (request.registros is null || request.registros.Count == 0)
             {
-                return DbHelper.CreateErrorResponse<string>("Seleccione los Casos a Eliminar!");
+                return DbHelper.CreateErrorResponse<string>("Seleccione los registros que desea eliminar.", -2);
             }
 
             try
@@ -41,10 +41,12 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 var corte = request.corte.Value;
                 var idFactura = request.id_factura ?? 0;
 
-                var valida = ResultadoSp(SpCorteValida(conn, corte, request.cod_poliza, idFactura));
-                if (valida.Code == -1)
+                var valida = ResultadoSp(SpCorteValida(conn, corte, request.cod_poliza, idFactura), esValidacion: true);
+                if (valida.Code != 0)
                 {
-                    return DbHelper.CreateErrorResponse<string>(valida.Description);
+                    return DbHelper.CreateErrorResponse<string>(
+                        valida.Description ?? "No se pudo validar el corte.",
+                        valida.Code ?? -1);
                 }
 
                 EliminarRegistros(conn, codEmpresa, usuario, request.registros);
@@ -91,13 +93,13 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             var errorEncabezado = ValidarEncabezado(datos);
             if (errorEncabezado is not null)
             {
-                return DbHelper.CreateErrorResponse<PolizaAseguradoraCorte?>(errorEncabezado);
+                return DbHelper.CreateErrorResponse<PolizaAseguradoraCorte?>(errorEncabezado, -2);
             }
 
             if ((datos.id_factura ?? 0) == 0)
             {
                 return DbHelper.CreateErrorResponse<PolizaAseguradoraCorte?>(
-                    "El Corte No ha Indicado Datos a Facturar, no puede enviar a Cuentas por Pagar");
+                    "El corte no tiene datos para enviar a Cuentas por Pagar.", -2);
             }
 
             try
@@ -119,14 +121,14 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
         {
             var corte = datos.corte!.Value;
 
-            var valida = ResultadoSp(SpCorteValida(conn, corte, datos.cod_poliza, datos.id_factura ?? 0));
-            if (valida.Code == -1)
+            var valida = ResultadoSp(SpCorteValida(conn, corte, datos.cod_poliza, datos.id_factura ?? 0), esValidacion: true);
+            if (valida.Code != 0)
             {
                 return valida;
             }
 
             var actualiza = ResultadoSp(SpCorteAdd(conn, datos, usuario));
-            if (actualiza.Code == -1)
+            if (actualiza.Code != 0)
             {
                 return actualiza;
             }
