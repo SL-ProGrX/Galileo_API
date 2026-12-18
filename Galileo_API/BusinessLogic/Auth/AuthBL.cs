@@ -377,24 +377,7 @@ public sealed class AuthBL
         {
             if (!_authenticator.IsEnrolled(user.UserId))
             {
-                if (_configuration["AppSettings:EnviaEmail"] != "Y" || string.IsNullOrWhiteSpace(tfa.email))
-                    return AuthenticationUnavailable("No fue posible iniciar la vinculación. Contacte al administrador del portal.");
-                var enrollment = _sessionStore.CreateChallenge(user, application, new[] { "APP" }, "appEnrollment");
-                var code = _enrollmentChallenges.Start(user.UserId, enrollment.Token, DateTime.UtcNow);
-                if (code is null)
-                {
-                    _sessionStore.TryConsumeChallenge(enrollment.Token, application, out _);
-                    return AuthenticationUnavailable("Espere antes de solicitar otro código de vinculación.");
-                }
-                var email = await _logonDb.TfaCodigoEmail_Enviar(
-                    new TfaDatosCorreo { email = tfa.email, codigo = code }, "SSecurity", vinculacion: true);
-                if (email.Code != 0)
-                {
-                    _sessionStore.TryConsumeChallenge(enrollment.Token, application, out _);
-                    return AuthenticationUnavailable("No fue posible enviar el código de vinculación.");
-                }
-                return new AuthResponseDto { Status = "enrollmentEmailRequired", ChallengeToken = enrollment.Token,
-                    ChallengeExpiresAtUtc = enrollment.ExpiresAtUtc };
+                return await CreateAppEnrollmentChallengeAsync(user, application, tfa);
             }
             var lockedUntil = _authenticator.GetLockedUntilUtc(user.UserId);
             if (lockedUntil > DateTime.UtcNow) return MfaLocked(lockedUntil.Value);
@@ -418,6 +401,28 @@ public sealed class AuthBL
 
         var challenge = _sessionStore.CreateChallenge(user, application, new[] { method });
         return CreateMfaRequiredResponse(challenge);
+    }
+
+    private async Task<AuthResponseDto> CreateAppEnrollmentChallengeAsync(AuthUserDto user, string application, TfaData tfa)
+    {
+        if (_configuration["AppSettings:EnviaEmail"] != "Y" || string.IsNullOrWhiteSpace(tfa.email))
+            return AuthenticationUnavailable("No fue posible iniciar la vinculación. Contacte al administrador del portal.");
+        var enrollment = _sessionStore.CreateChallenge(user, application, new[] { "APP" }, "appEnrollment");
+        var code = _enrollmentChallenges.Start(user.UserId, enrollment.Token, DateTime.UtcNow);
+        if (code is null)
+        {
+            _sessionStore.TryConsumeChallenge(enrollment.Token, application, out _);
+            return AuthenticationUnavailable("Espere antes de solicitar otro código de vinculación.");
+        }
+        var email = await _logonDb.TfaCodigoEmail_Enviar(
+            new TfaDatosCorreo { email = tfa.email, codigo = code }, "SSecurity", vinculacion: true);
+        if (email.Code != 0)
+        {
+            _sessionStore.TryConsumeChallenge(enrollment.Token, application, out _);
+            return AuthenticationUnavailable("No fue posible enviar el código de vinculación.");
+        }
+        return new AuthResponseDto { Status = "enrollmentEmailRequired", ChallengeToken = enrollment.Token,
+            ChallengeExpiresAtUtc = enrollment.ExpiresAtUtc };
     }
 
     public AuthResponseDto BeginAppEnrollment(MfaVerifyRequest request)
