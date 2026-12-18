@@ -1003,7 +1003,7 @@ WHERE IdGarantia = @id_garantia
             conn.Execute(sql, new
             {
                 idGarantia,
-                datos.actualizar_caracteristicas,
+                actualizar_caracteristicas = datos.actualizar_caracteristicas ?? false,
                 datos.latitud,
                 datos.longitud,
                 datos.anio_construccion,

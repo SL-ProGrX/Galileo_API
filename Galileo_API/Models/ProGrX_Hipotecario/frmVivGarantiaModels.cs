@@ -291,7 +291,7 @@ namespace Galileo_API.Models.ProGrX_Hipotecario
 
     public class FrmVivGarantiaGuardarRequest : FrmVivGarantiaPropiedad
     {
-        public bool actualizar_caracteristicas { get; set; }
+        public bool? actualizar_caracteristicas { get; set; }
         public long id_garantia { get; set; } = 0;
         public long numero_operacion { get; set; } = 0;
         public string expediente { get; set; } = string.Empty;

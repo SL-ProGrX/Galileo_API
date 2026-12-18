@@ -29,9 +29,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 var usuario = request.usuario?.Trim() ?? string.Empty;
                 var codPreanalisisActual = request.cod_preanalisis?.Trim() ?? string.Empty;
                 var esNuevo = string.IsNullOrEmpty(codPreanalisisActual);
-                request.cod_oficina = string.Equals(request.tipo_preanalisis?.Trim(), "S", StringComparison.OrdinalIgnoreCase)
-                    ? string.Empty
-                    : request.cod_oficina?.Trim() ?? string.Empty;
+                request.cod_oficina = request.cod_oficina?.Trim() ?? string.Empty;
                 if (request.cod_oficina.Length > 0 && !OficinaActiva(connection, request.cod_oficina))
                 {
                     response.Code = -1;
@@ -39,12 +37,9 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     return response;
                 }
 
-                // Un guardado sin selección no debe borrar una oficina ya registrada.
-                if (!esNuevo && request.cod_oficina.Length == 0)
+                if (request.cod_oficina.Length == 0)
                 {
-                    request.cod_oficina = connection.QueryFirstOrDefault<string>(
-                        "SELECT COD_OFICINA FROM dbo.CRD_PREA_PREANALISIS WHERE COD_PREANALISIS = @Expediente",
-                        new { Expediente = codPreanalisisActual })?.Trim() ?? string.Empty;
+                    request.cod_oficina = ResolverOficinaGuardado(connection, request, codPreanalisisActual);
                 }
 
                 // VB6: spCrdFormaliza_Valida_Rangos '<cedula>','<linea>',<monto>,<tasa>,<plazo>,'<destino>','<garantia>',0
@@ -559,6 +554,40 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             {
                 // No bloqueante, igual que VB6.
             }
+        }
+
+        private static string ObtenerOficinaGuardada(IDbConnection connection, string expediente)
+        {
+            return connection.QueryFirstOrDefault<string>(
+                "SELECT COD_OFICINA FROM dbo.CRD_PREA_PREANALISIS WHERE COD_PREANALISIS = @Expediente",
+                new { Expediente = expediente })?.Trim() ?? string.Empty;
+        }
+
+        private static string ObtenerOficinaActivaExpediente(IDbConnection connection, string expediente)
+        {
+            const string sql = @"
+                SELECT P.COD_OFICINA
+                FROM dbo.CRD_PREA_PREANALISIS P
+                INNER JOIN dbo.SIF_OFICINAS O ON O.COD_OFICINA = P.COD_OFICINA
+                WHERE P.COD_PREANALISIS = @Expediente AND O.ESTADO = 1";
+            return connection.QueryFirstOrDefault<string>(sql, new { Expediente = expediente })?.Trim() ?? string.Empty;
+        }
+
+        private static string ResolverOficinaGuardado(
+            IDbConnection connection, FrmPreaEstudiov2GuardarRequest request, string expediente)
+        {
+            if (expediente.Length > 0)
+            {
+                var guardada = ObtenerOficinaGuardada(connection, expediente);
+                if (guardada.Length > 0)
+                    return guardada;
+            }
+
+            var padre = request.cod_preanalisis_ref?.Trim();
+            return string.Equals(request.tipo_preanalisis?.Trim(), "S", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrEmpty(padre)
+                ? ObtenerOficinaActivaExpediente(connection, padre)
+                : string.Empty;
         }
 
         private const string MensajeOficinaInvalida = "Seleccione una oficina activa en la pestaña Salarios.";
