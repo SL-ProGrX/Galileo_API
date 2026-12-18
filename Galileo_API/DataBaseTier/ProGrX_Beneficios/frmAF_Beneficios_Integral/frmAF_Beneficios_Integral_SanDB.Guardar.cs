@@ -97,6 +97,8 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
 
             var result = DbHelper.WithConn(CreatePortalDb(), CodCliente, connection =>
             {
+                var detalle = ArmarDetalleActualizacion(connection, sancion);
+
                 connection.Execute(sqlSancion, new
                 {
                     tipoSancion = sancion.tipo_sancion,
@@ -115,13 +117,91 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                     nOperacion = sancion.n_operacion
                 });
 
-                RegistrarBitacora(CodCliente, sancion, "Actualiza",
-                    $"Actualiza datos Sanción COD: [{sancion.sancion_id}]");
+                RegistrarBitacora(CodCliente, sancion, "Actualiza", detalle);
 
                 return true;
             });
 
             return new ErrorDto { Code = result.Code, Description = result.Description };
+        }
+
+        /// <summary>
+        /// Valores previos de la sanción, usados para detallar la bitácora.
+        /// </summary>
+        private sealed class SancionAnterior
+        {
+            public string? tipo_sancion { get; set; }
+            public bool activo { get; set; }
+            public decimal? monto { get; set; }
+            public int? plazo { get; set; }
+            public string? notas { get; set; }
+            public string? codigo_cobro { get; set; }
+            public int? plazo_credito { get; set; }
+        }
+
+        /// <summary>
+        /// Arma el detalle de bitácora indicando qué campos de la sanción cambiaron (antes → después).
+        /// </summary>
+        private static string ArmarDetalleActualizacion(System.Data.IDbConnection connection, AfiBeneSancionesDto sancion)
+        {
+            var encabezado = $"Actualiza datos Sanción COD: [{sancion.sancion_id}]";
+
+            const string sqlAnterior = @"
+                SELECT S.TIPO_SANCION AS tipo_sancion, S.ACTIVO AS activo, S.MONTO AS monto, S.PLAZO AS plazo,
+                       S.NOTAS AS notas, S.CODIGO_COBRO AS codigo_cobro,
+                       (SELECT R.PLAZO FROM REG_CREDITOS R WHERE R.ID_SOLICITUD = S.N_OPERACION) AS plazo_credito
+                FROM AFI_BENE_SANCIONES S
+                WHERE S.SANCION_ID = @sancionId";
+
+            var anterior = connection.QueryFirstOrDefault<SancionAnterior>(sqlAnterior, new { sancionId = sancion.sancion_id });
+            if (anterior is null)
+            {
+                return encabezado;
+            }
+
+            var cambios = new List<string>();
+            AgregarCambio(cambios, "Motivo",
+                DescribirMotivo(connection, anterior.tipo_sancion),
+                DescribirMotivo(connection, sancion.tipo_sancion));
+            AgregarCambio(cambios, "Activo", anterior.activo ? "Sí" : "No", sancion.activo ? "Sí" : "No");
+            AgregarCambio(cambios, "Monto",
+                (anterior.monto ?? 0).ToString("N2"),
+                Convert.ToDecimal(sancion.monto ?? 0).ToString("N2"));
+            AgregarCambio(cambios, "Plazo", (anterior.plazo ?? 0).ToString(), (sancion.plazo ?? 0).ToString());
+            AgregarCambio(cambios, "Plazo crédito",
+                (anterior.plazo_credito ?? 0).ToString(), (sancion.plazocredito ?? 0).ToString());
+            AgregarCambio(cambios, "Código cobro", anterior.codigo_cobro, sancion.codigo_cobro);
+            AgregarCambio(cambios, "Notas", anterior.notas, sancion.notas);
+
+            var detalle = cambios.Count == 0
+                ? $"{encabezado} | Sin cambios en los datos"
+                : $"{encabezado} | {string.Join(" | ", cambios)}";
+
+            return detalle.Length > 2000 ? detalle[..2000] : detalle;
+        }
+
+        private static void AgregarCambio(List<string> cambios, string campo, string? antes, string? despues)
+        {
+            var a = (antes ?? string.Empty).Trim();
+            var d = (despues ?? string.Empty).Trim();
+            if (a != d)
+            {
+                cambios.Add($"{campo}: [{a}] → [{d}]");
+            }
+        }
+
+        private static string DescribirMotivo(System.Data.IDbConnection connection, string? tipo)
+        {
+            if (string.IsNullOrWhiteSpace(tipo))
+            {
+                return string.Empty;
+            }
+
+            var descripcion = connection.QueryFirstOrDefault<string>(
+                "SELECT DESCRIPCION FROM AFI_BENE_SANCIONES_TIPOS WHERE TIPO_SANCION = @tipo",
+                new { tipo });
+
+            return string.IsNullOrWhiteSpace(descripcion) ? tipo : $"{tipo} - {descripcion.Trim()}";
         }
 
         /// <summary>
@@ -133,7 +213,7 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
             {
                 EmpresaId = CodCliente,
                 cod_beneficio = sancion.cod_beneficio ?? string.Empty,
-                consec = sancion.consec,
+                consec = sancion.consec ?? 0,
                 movimiento = movimiento,
                 detalle = detalle,
                 registro_usuario = sancion.registro_usuario

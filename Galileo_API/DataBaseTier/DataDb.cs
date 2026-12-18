@@ -1,6 +1,7 @@
 ﻿using System.Data;
 using Dapper;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Galileo.Models;
 using Galileo.Models.AF;
 using Galileo.Models.ERROR;
@@ -1067,42 +1068,53 @@ namespace Galileo.DataBaseTier
                 parameters.Add("@Desc", filtro.sortOrder == 0 ? 1 : 0, DbType.Int32);
 
                 AddLazyPaginationParameters(parameters, filtro.pagina, filtro.paginacion);
+                parameters.Add("@SoloActivos", ObtenerSoloActivos(filtro.parametros) ? 1 : 0, DbType.Int32);
 
+                // La membresía (fxEC_Membresia) es una función escalar costosa: no se usa en el
+                // filtro ni en el conteo, solo se calcula para las filas de la página solicitada.
                 const string countSql = @"
-                    SELECT COUNT(*) 
-                    FROM SOCIOS S 
-                    LEFT JOIN vAFI_Membresias M ON M.Cedula = S.CEDULA
-                    WHERE (
+                    SELECT COUNT(*)
+                    FROM SOCIOS S
+                    WHERE (@SoloActivos = 0 OR S.EstadoActual = 'S')
+                      AND (
                             @Filtro IS NULL
-                         OR S.cedula    LIKE @Filtro
-                         OR S.cedular   LIKE @Filtro
-                         OR S.nombre    LIKE @Filtro
-                         OR M.Membresia LIKE @Filtro
+                         OR S.cedula  LIKE @Filtro
+                         OR S.cedular LIKE @Filtro
+                         OR S.nombre  LIKE @Filtro
                       );";
 
                 response.Result.total = connection.QueryFirstOrDefault<int>(countSql, parameters);
 
                 const string dataSql = @"
-                    SELECT S.cedula, S.cedular, S.nombre, M.Membresia 
-                    FROM SOCIOS S
-                    LEFT JOIN vAFI_Membresias M ON M.Cedula = S.CEDULA
-                    WHERE (
-                            @Filtro IS NULL
-                         OR S.cedula    LIKE @Filtro
-                         OR S.cedular   LIKE @Filtro
-                         OR S.nombre    LIKE @Filtro
-                         OR M.Membresia LIKE @Filtro
-                      )
-                    ORDER BY 
-                        CASE WHEN @SortField = 'cedula'    AND @Desc = 0 THEN S.cedula    END ASC,
-                        CASE WHEN @SortField = 'cedula'    AND @Desc = 1 THEN S.cedula    END DESC,
-                        CASE WHEN @SortField = 'cedular'   AND @Desc = 0 THEN S.cedular   END ASC,
-                        CASE WHEN @SortField = 'cedular'   AND @Desc = 1 THEN S.cedular   END DESC,
-                        CASE WHEN @SortField = 'nombre'    AND @Desc = 0 THEN S.nombre    END ASC,
-                        CASE WHEN @SortField = 'nombre'    AND @Desc = 1 THEN S.nombre    END DESC,
-                        CASE WHEN @SortField = 'Membresia' AND @Desc = 0 THEN M.Membresia END ASC,
-                        CASE WHEN @SortField = 'Membresia' AND @Desc = 1 THEN M.Membresia END DESC
-                    OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;";
+                    ;WITH Pagina AS (
+                        SELECT S.cedula, S.cedular, S.nombre,
+                               ROW_NUMBER() OVER (
+                                   ORDER BY
+                                       CASE WHEN @SortField = 'cedula'    AND @Desc = 0 THEN S.cedula       END ASC,
+                                       CASE WHEN @SortField = 'cedula'    AND @Desc = 1 THEN S.cedula       END DESC,
+                                       CASE WHEN @SortField = 'cedular'   AND @Desc = 0 THEN S.cedular      END ASC,
+                                       CASE WHEN @SortField = 'cedular'   AND @Desc = 1 THEN S.cedular      END DESC,
+                                       CASE WHEN @SortField = 'nombre'    AND @Desc = 0 THEN S.nombre       END ASC,
+                                       CASE WHEN @SortField = 'nombre'    AND @Desc = 1 THEN S.nombre       END DESC,
+                                       CASE WHEN @SortField = 'Membresia' AND @Desc = 0 THEN S.FechaIngreso END DESC,
+                                       CASE WHEN @SortField = 'Membresia' AND @Desc = 1 THEN S.FechaIngreso END ASC,
+                                       S.cedula
+                               ) AS Orden
+                        FROM SOCIOS S
+                        WHERE (@SoloActivos = 0 OR S.EstadoActual = 'S')
+                          AND (
+                                @Filtro IS NULL
+                             OR S.cedula  LIKE @Filtro
+                             OR S.cedular LIKE @Filtro
+                             OR S.nombre  LIKE @Filtro
+                          )
+                    )
+                    SELECT P.cedula, P.cedular, P.nombre,
+                           dbo.fxEC_Membresia(P.cedula, dbo.MyGetdate()) AS Membresia
+                    FROM Pagina P
+                    WHERE P.Orden >  @Offset
+                      AND P.Orden <= @Offset + @PageSize
+                    ORDER BY P.Orden;";
 
                 response.Result.lista = connection.Query<SociosData>(dataSql, parameters).ToList();
             }
@@ -1115,6 +1127,11 @@ namespace Galileo.DataBaseTier
             }
 
             return response;
+        }
+
+        private static bool ObtenerSoloActivos(object? parametros)
+        {
+            return parametros is JObject p && p.Value<bool?>("soloActivos") == true;
         }
 
         private static FiltrosLazyLoadData ObtenerFiltroSocios(string jfiltro)

@@ -48,8 +48,43 @@ namespace Galileo_API.BusinessLogic.ProGrX_Beneficios
             => _db.BeneficioGrupoData_Obtener(CodCliente);
 
         /// <summary>Asocia un usuario a un grupo de beneficios.</summary>
-        public ErrorDto GrupoUsuario_Insertar(int CodCliente, string usuario, string cod_grupo)
-            => _db.GrupoUsuario_Insertar(CodCliente, usuario, cod_grupo);
+        public ErrorDto GrupoUsuario_Insertar(int CodCliente, string usuario, string cod_grupo, string registraUser)
+        {
+            var asociado = _db.GrupoUsuario_Insertar(CodCliente, usuario, cod_grupo);
+            if (asociado.Code != 0)
+            {
+                return asociado;
+            }
+
+            var copia = _db.GrupoPermisos_Copiar(CodCliente, cod_grupo, usuario, registraUser);
+            if (copia.Code == -1)
+            {
+                return new ErrorDto
+                {
+                    Code = -1,
+                    Description = "Usuario asociado al rol, pero no se pudieron copiar los permisos: " + copia.Description
+                };
+            }
+
+            return asociado;
+        }
+
+        /// <summary>Permisos del rol en todas las categorías.</summary>
+        public ErrorDto<List<BeneGrupoPermisoDto>> GrupoPermisos_Obtener(int CodCliente, string cod_grupo)
+            => _db.GrupoPermisos_Obtener(CodCliente, cod_grupo);
+
+        /// <summary>Guarda los permisos del rol en una categoría.</summary>
+        public ErrorDto GrupoPermiso_Guardar(int CodCliente, BeneGrupoPermisoDto permiso, string registraUser)
+            => _db.GrupoPermiso_Guardar(CodCliente, permiso, registraUser);
+
+        /// <summary>Copia los permisos del rol a todos sus miembros, sobrescribiendo los ajustes individuales.</summary>
+        public ErrorDto GrupoPermisos_AplicarMiembros(int CodCliente, string cod_grupo, string registraUser)
+        {
+            var copia = _db.GrupoPermisos_Copiar(CodCliente, cod_grupo, null, registraUser);
+            return copia.Code == -1
+                ? new ErrorDto { Code = -1, Description = copia.Description }
+                : new ErrorDto { Code = 0, Description = $"Permisos aplicados a los miembros del rol ({copia.Result} registros)" };
+        }
 
         /// <summary>Desasocia un usuario de un grupo de beneficios.</summary>
         public ErrorDto GrupoUsuario_Eliminar(int CodCliente, string usuario, string cod_grupo)

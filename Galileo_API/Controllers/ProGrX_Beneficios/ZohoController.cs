@@ -62,5 +62,12 @@ namespace Galileo_API.Controllers.ProGrX_Beneficios
         [HttpPost("IncluirTicket_Guardar")]
         public ErrorDto IncluirTicket_Guardar(int CodEmpresa, [FromBody] ZohoTicketAdd jsonZoho)
             => _bl.IncluirTicket_Guardar(CodEmpresa, jsonZoho);
+
+        /// <summary>Vuelve a cargar los archivos de un ticket ya importado, sin tocar los datos del expediente.</summary>
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        [HttpPost("Adjuntos_Reimportar")]
+        public ErrorDto Adjuntos_Reimportar(int CodEmpresa, [FromBody] ZohoTicketAdd jsonZoho)
+            => _bl.Adjuntos_Reimportar(CodEmpresa, jsonZoho);
     }
 }

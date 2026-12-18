@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Galileo_API.Filters;
 using Galileo.BusinessLogic.ProGrX_Beneficios;
 using Galileo.Models.AF;
 using Galileo.Models.ERROR;
@@ -35,6 +36,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Registra un requisito del beneficio.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.ModificaExpediente)]
         [HttpPost("BeneRegistroRequisitos_Guardar")]
         public ErrorDto BeneRegistroRequisitos_Guardar([FromBody] BeneRequisitosGuardar requisito)
             => _bl.BeneRegistroRequisitos_Guardar(requisito);
@@ -42,6 +44,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Elimina un requisito del beneficio.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.ModificaExpediente)]
         [HttpDelete("BeneRegistroRequisitos_Eliminar")]
         public ErrorDto BeneRegistroRequisitos_Eliminar(int CodCliente, string cod_beneficio, int consec, string cod_requisito, string usuario)
             => _bl.BeneRegistroRequisitos_Eliminar(CodCliente, cod_beneficio, consec, cod_requisito, usuario);
@@ -49,6 +52,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Asocia el archivo GA a un requisito del beneficio.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.ModificaExpediente)]
         [HttpPost("BeneRegistroRequisito_Asociar")]
         public ErrorDto BeneRegistroRequisito_Asociar(string modulo, string TypeId, string requisito, [FromBody] DocumentosArchivoDto data)
             => _bl.BeneRegistroRequisito_Asociar(modulo, TypeId, requisito, data);

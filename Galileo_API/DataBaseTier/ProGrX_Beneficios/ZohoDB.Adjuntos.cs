@@ -1,4 +1,5 @@
 using Galileo.Models.AF;
+using Galileo.Models.ERROR;
 using Galileo.Models.GA;
 using Galileo_Externo.Models.NewFolder;
 using System.Globalization;
@@ -46,7 +47,8 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                 TicketId = jsonZoho.ticket ?? string.Empty,
                 Cedula = cedula,
                 IdBeneficio = idBeneficio,
-                Usuario = jsonZoho.usuario ?? string.Empty
+                Usuario = jsonZoho.usuario ?? string.Empty,
+                Descripcion = ticket.Description ?? string.Empty
             });
 
             if (aviso.Length > 0)
@@ -59,7 +61,61 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
         }
 
         /// <summary>
-        /// Descarga los adjuntos de las conversaciones del ticket y los registra como documentos.
+        /// Vuelve a cargar los archivos de un ticket que ya se importó como expediente.
+        /// Solo agrega documentos: no cambia datos, estado ni pagos del expediente. Los archivos que ya estaban
+        /// registrados se omiten, así que se puede repetir sin duplicar. Cuando no hay errores, limpia el aviso anterior.
+        /// </summary>
+        public ErrorDto Adjuntos_Reimportar(int CodEmpresa, ZohoTicketAdd jsonZoho)
+        {
+            if (string.IsNullOrEmpty(jsonZoho.ticket))
+            {
+                return DbHelper.ErrorResponse("El ticket es requerido");
+            }
+
+            try
+            {
+                const string sqlExpediente = "SELECT ISNULL(MAX(ID_BENEFICIO), 0) FROM AFI_BENE_OTORGA_INT WHERE ID_ZOHO = @ticket";
+                var idBeneficio = DbHelper.ExecuteSingleQuery<int>(
+                    CreatePortalDb(), CodEmpresa, sqlExpediente, 0, new { ticket = jsonZoho.ticket }).Result;
+                if (idBeneficio <= 0)
+                {
+                    return DbHelper.ErrorResponse("El ticket aún no se ha importado como expediente");
+                }
+
+                using var httpClient = new HttpClient();
+                var token = ObtenerTokenZoho(httpClient, out var tokenError);
+                if (string.IsNullOrEmpty(token))
+                {
+                    return DbHelper.ErrorResponse(string.IsNullOrEmpty(tokenError)
+                        ? "No se pudo obtener token de Zoho Desk"
+                        : $"No se pudo obtener token de Zoho Desk: {tokenError}");
+                }
+
+                var ticket = ObtenerTicketPorId(httpClient, token, jsonZoho.ticket);
+                if (ticket is null)
+                {
+                    return DbHelper.ErrorResponse("Error al obtener el ticket de Zoho Desk");
+                }
+
+                var aviso = AdjuntosExpediente_Importar(CodEmpresa, httpClient, ticket, jsonZoho);
+                if (aviso.Length == 0)
+                {
+                    const string sqlLimpiar = "UPDATE AFI_BENE_OTORGA_INT SET MSJ_INTERFACE = NULL WHERE ID_ZOHO = @ticket";
+                    DbHelper.ExecuteNonQuery(CreatePortalDb(), CodEmpresa, sqlLimpiar, new { ticket = jsonZoho.ticket });
+                }
+
+                return DbHelper.OkResponse($"Documentos importados. {aviso}".TrimEnd());
+            }
+            catch (Exception ex)
+            {
+                return DbHelper.ErrorResponse(ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Descarga los archivos del ticket y los registra como documentos del expediente.
+        /// Busca en todos los lugares de Zoho donde puede haber archivos: conversaciones, adjuntos del ticket,
+        /// comentarios y las carpetas de WorkDrive enlazadas en comentarios o en la descripción.
         /// </summary>
         private string Adjuntos_Importar(HttpClient httpClient, ZohoAdjuntosRequest request)
         {
@@ -72,32 +128,31 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                     return "No se pudieron cargar los documentos de Zoho: falta el endpoint o el ticket no es válido.";
                 }
 
-                var adjuntos = Adjuntos_Listar(httpClient, new Uri(deskApiBaseUrl, $"tickets/{ticketId}/threads"));
-                var documentos = new FrmGaDocumentosDb(_config);
                 var errores = new List<string>();
+                var ticketUrl = new Uri(deskApiBaseUrl, $"tickets/{ticketId}");
+                var comentarios = Adjuntos_Intentar("comentarios", errores, () => Comentarios_Listar(httpClient, ticketUrl)) ?? [];
 
-                // La llave 03 numera los archivos del ticket completo para que no se repita entre conversaciones.
-                for (var indice = 0; indice < adjuntos.Count; indice++)
+                var origenes = new List<ZohoOrigenAdjuntos>
                 {
-                    var documento = Adjuntos_Documento_Crear(request, adjuntos[indice], indice);
-                    var error = Adjunto_Guardar(httpClient, deskApiBaseUrl, adjuntos[indice].href, documento);
-                    if (error is null)
-                    {
-                        var resultado = documentos.Documentos_Insertar(request.CodEmpresa, documento);
-                        // -2 indica que ese documento ya estaba registrado.
-                        error = resultado.Code == -1 ? resultado.Description : null;
-                    }
+                    new(httpClient, deskApiBaseUrl, Adjuntos_Desk_Reunir(httpClient, ticketUrl, comentarios, errores))
+                };
 
-                    if (error is not null)
+                using var clienteWorkDrive = new HttpClient();
+                var carpetas = WorkDrive_Carpetas_Buscar(request.Descripcion, comentarios);
+                if (carpetas.Count > 0)
+                {
+                    var origenWorkDrive = Adjuntos_Intentar("WorkDrive", errores, () => WorkDrive_Origen_Crear(clienteWorkDrive, carpetas));
+                    if (origenWorkDrive is not null)
                     {
-                        errores.Add($"{documento.filename}: {error}");
+                        origenes.Add(origenWorkDrive);
                     }
                 }
 
+                var total = Adjuntos_Registrar(request, origenes, errores);
+
                 return errores.Count == 0
                     ? string.Empty
-                    : Adjuntos_Aviso_Recortar(
-                        $"No se cargaron {errores.Count} de {adjuntos.Count} documentos de Zoho. {errores[0]}");
+                    : Adjuntos_Aviso_Recortar($"Documentos de Zoho: {errores.Count} problema(s) al cargar {total} archivo(s). {errores[0]}");
             }
             catch (Exception ex)
             {
@@ -106,10 +161,79 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
         }
 
         /// <summary>
-        /// Reúne los adjuntos de todas las conversaciones del ticket.
+        /// Descarga cada archivo de los orígenes y lo registra como documento. Devuelve cuántos archivos intentó cargar.
         /// </summary>
-        private static List<AttachmentsLista> Adjuntos_Listar(HttpClient httpClient, Uri threadsUrl)
+        private int Adjuntos_Registrar(ZohoAdjuntosRequest request, List<ZohoOrigenAdjuntos> origenes, List<string> errores)
         {
+            var documentos = new FrmGaDocumentosDb(_config);
+            var archivos = origenes.SelectMany(o => o.Adjuntos.Select(a => (Origen: o, Adjunto: a))).ToList();
+
+            // La llave 03 numera los archivos del ticket completo para que no se repita entre orígenes.
+            // Los orígenes se agregan siempre en el mismo orden para que un archivo conserve su número.
+            for (var indice = 0; indice < archivos.Count; indice++)
+            {
+                var (origen, adjunto) = archivos[indice];
+                var documento = Adjuntos_Documento_Crear(request, adjunto, indice);
+                var error = Adjunto_Guardar(origen.Cliente, origen.Servidor, adjunto.href, documento);
+                if (error is null)
+                {
+                    var resultado = documentos.Documentos_Insertar(request.CodEmpresa, documento);
+                    // -2 indica que ese documento ya estaba registrado.
+                    error = resultado.Code == -1 ? resultado.Description : null;
+                }
+
+                if (error is not null)
+                {
+                    errores.Add($"{documento.filename}: {error}");
+                }
+            }
+
+            return archivos.Count;
+        }
+
+        /// <summary>
+        /// Ejecuta la consulta de un origen. Si falla, anota el motivo y devuelve null para no perder los demás orígenes.
+        /// </summary>
+        private static T? Adjuntos_Intentar<T>(string origen, List<string> errores, Func<T> consulta) where T : class
+        {
+            try
+            {
+                return consulta();
+            }
+            catch (Exception ex)
+            {
+                errores.Add($"{origen}: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Reúne los archivos que Zoho Desk guarda en el ticket: conversaciones, adjuntos directos y comentarios.
+        /// </summary>
+        private static List<AttachmentsLista> Adjuntos_Desk_Reunir(
+            HttpClient httpClient,
+            Uri ticketUrl,
+            List<ZohoComentario> comentarios,
+            List<string> errores)
+        {
+            var adjuntos = new List<AttachmentsLista>();
+            adjuntos.AddRange(Adjuntos_Intentar("conversaciones", errores, () => Adjuntos_DeConversaciones(httpClient, ticketUrl)) ?? []);
+            adjuntos.AddRange(Adjuntos_Intentar("adjuntos del ticket", errores, () => Adjuntos_DelTicket(httpClient, ticketUrl)) ?? []);
+            adjuntos.AddRange(comentarios.SelectMany(c => c.attachments ?? []));
+
+            // Un mismo archivo puede aparecer en más de un lugar: se carga una sola vez.
+            return adjuntos
+                .Where(a => !string.IsNullOrEmpty(a.href))
+                .DistinctBy(a => a.href)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Adjuntos de las conversaciones del ticket.
+        /// </summary>
+        private static List<AttachmentsLista> Adjuntos_DeConversaciones(HttpClient httpClient, Uri ticketUrl)
+        {
+            var threadsUrl = $"{ticketUrl}/threads";
             var hilos = Adjuntos_Consultar<AttachmentBase>(httpClient, new Uri($"{threadsUrl}?limit={HilosPorConsulta}"));
             var adjuntos = new List<AttachmentsLista>();
 
@@ -128,13 +252,31 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
             return adjuntos;
         }
 
-        private static T? Adjuntos_Consultar<T>(HttpClient httpClient, Uri url) where T : class
+        /// <summary>
+        /// Archivos adjuntos directamente al ticket (pestaña de adjuntos).
+        /// </summary>
+        private static List<AttachmentsLista> Adjuntos_DelTicket(HttpClient httpClient, Uri ticketUrl)
+        {
+            var lista = Adjuntos_Consultar<ZohoListaAdjuntos>(httpClient, new Uri($"{ticketUrl}/attachments?limit={HilosPorConsulta}"));
+            return lista?.data ?? [];
+        }
+
+        /// <summary>
+        /// Comentarios del ticket. Pueden traer archivos adjuntos y enlaces a carpetas de WorkDrive.
+        /// </summary>
+        private static List<ZohoComentario> Comentarios_Listar(HttpClient httpClient, Uri ticketUrl)
+        {
+            var lista = Adjuntos_Consultar<ZohoComentarios>(httpClient, new Uri($"{ticketUrl}/comments?limit={HilosPorConsulta}"));
+            return lista?.data ?? [];
+        }
+
+        private static T? Adjuntos_Consultar<T>(HttpClient httpClient, Uri url, string servicio = "Zoho Desk") where T : class
         {
             var response = httpClient.GetAsync(url).Result;
             if (!response.IsSuccessStatusCode)
             {
                 DescartarTokenSiNoAutorizado(response.StatusCode);
-                throw new HttpRequestException($"Zoho Desk respondió HTTP {(int)response.StatusCode}");
+                throw new HttpRequestException($"{servicio} respondió HTTP {(int)response.StatusCode}");
             }
 
             var body = response.Content.ReadAsStringAsync().Result;
@@ -146,12 +288,12 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
         /// <summary>
         /// Descarga el contenido del adjunto en el documento. Devuelve el motivo si no fue posible.
         /// </summary>
-        private static string? Adjunto_Guardar(HttpClient httpClient, Uri deskApiBaseUrl, string href, DocumentosArchivoDto documento)
+        private static string? Adjunto_Guardar(HttpClient httpClient, Uri servidor, string href, DocumentosArchivoDto documento)
         {
-            // La petición lleva el token, así que solo se envía al mismo servidor de Zoho Desk.
+            // La petición lleva el token, así que solo se envía al mismo servidor del que se listó el archivo.
             if (!Uri.TryCreate(href, UriKind.Absolute, out var url) ||
                 url.Scheme != Uri.UriSchemeHttps ||
-                !string.Equals(url.Host, deskApiBaseUrl.Host, StringComparison.OrdinalIgnoreCase))
+                !string.Equals(url.Host, servidor.Host, StringComparison.OrdinalIgnoreCase))
             {
                 return "la dirección de descarga no es válida";
             }
@@ -159,7 +301,7 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
             var response = httpClient.GetAsync(url).Result;
             if (!response.IsSuccessStatusCode)
             {
-                return $"Zoho Desk respondió HTTP {(int)response.StatusCode}";
+                return $"Zoho respondió HTTP {(int)response.StatusCode}";
             }
 
             documento.filecontent = response.Content.ReadAsByteArrayAsync().Result;
@@ -193,6 +335,11 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
             return aviso.Length <= LargoMaximoAviso ? aviso : aviso[..LargoMaximoAviso];
         }
 
+        /// <summary>
+        /// Archivos de un servicio de Zoho y el cliente HTTP (con su token) con el que se descargan.
+        /// </summary>
+        private sealed record ZohoOrigenAdjuntos(HttpClient Cliente, Uri Servidor, List<AttachmentsLista> Adjuntos);
+
         private sealed class ZohoAdjuntosRequest
         {
             public int CodEmpresa { get; init; }
@@ -200,6 +347,7 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
             public string Cedula { get; init; } = string.Empty;
             public int IdBeneficio { get; init; }
             public string Usuario { get; init; } = string.Empty;
+            public string Descripcion { get; init; } = string.Empty;
         }
     }
 }

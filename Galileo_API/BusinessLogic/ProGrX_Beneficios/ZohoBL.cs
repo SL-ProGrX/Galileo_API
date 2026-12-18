@@ -44,5 +44,9 @@ namespace Galileo_API.BusinessLogic.ProGrX_Beneficios
         /// <summary>Importa un ticket de Zoho como registro de beneficio.</summary>
         public ErrorDto IncluirTicket_Guardar(int CodEmpresa, ZohoTicketAdd jsonZoho)
             => _db.IncluirTicket_Guardar(CodEmpresa, jsonZoho);
+
+        /// <summary>Vuelve a cargar los archivos de un ticket ya importado, sin tocar los datos del expediente.</summary>
+        public ErrorDto Adjuntos_Reimportar(int CodEmpresa, ZohoTicketAdd jsonZoho)
+            => _db.Adjuntos_Reimportar(CodEmpresa, jsonZoho);
     }
 }
