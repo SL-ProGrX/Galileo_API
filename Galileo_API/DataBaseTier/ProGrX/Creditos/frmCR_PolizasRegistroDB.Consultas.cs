@@ -173,25 +173,72 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
             }
 
             const string sql = @"
+            select
+                Pol.id_solicitud,
+                Pol.num_poliza,
+                rtrim(Pol.cod_poliza) as cod_poliza,
+                rtrim(Cat.descripcion) as poliza_descripcion,
+                case when isnull(Cat.integra_plan_pagos, 0) = 1
+                    then 'Integrado' else 'Retencion'
+                end as integra_plan_pagos,
+                -- VB6 sbCargaOperacion: la retención toma el estado y la cuota de reg_creditos.
+                case when isnull(Cat.integra_plan_pagos, 0) = 1
+                    then case when Pol.estado = 'A' then 'Activa' else 'Inactiva' end
+                    else case when isnull(Reg.estado, 'A') = 'A' then 'Activa' else 'Cancelada' end
+                end as estado,
+                case when isnull(Cat.integra_plan_pagos, 0) = 1
+                    then Pol.cuota else isnull(Reg.cuota, 0)
+                end as cuota,
+                Pol.monto,
+                isnull(Pol.id_solicitud_poliza, 0) as id_solicitud_poliza,
+                Vinculos.creditos_vinculados,
+                Vinculos.creditos_activos,
+                isnull(Vinculos.operaciones_vinculadas, '') as operaciones_vinculadas 
+            from CRD_OPERACION_POLIZAS Pol
+            inner join CRD_CATALOGO_POLIZAS Cat
+                on Pol.cod_poliza = Cat.cod_poliza
+            left join reg_creditos Reg
+                on Pol.id_solicitud_poliza = Reg.id_solicitud
+            cross apply (
                 select
-                    Pol.id_solicitud,
-                    Pol.num_poliza,
-                    rtrim(Pol.cod_poliza) as cod_poliza,
-                    rtrim(Cat.descripcion) as poliza_descripcion,
-                    case when isnull(Cat.integra_plan_pagos,0) = 1 then 'Integrado' else 'Retencion' end as integra_plan_pagos,
-                    -- VB6 sbCargaOperacion: retencion -> estado (isnull 'A') y mensualidad de reg_creditos; integrada -> poliza
-                    case when isnull(Cat.integra_plan_pagos,0) = 1
-                         then case when Pol.estado = 'A' then 'Activa' else 'Inactiva' end
-                         else case when isnull(Reg.estado,'A') = 'A' then 'Activa' else 'Cancelada' end
-                    end as estado,
-                    case when isnull(Cat.integra_plan_pagos,0) = 1 then Pol.cuota else isnull(Reg.cuota,0) end as cuota,
-                    Pol.monto,
-                    isnull(Pol.id_solicitud_poliza,0) as id_solicitud_poliza
-                from CRD_OPERACION_POLIZAS Pol
-                inner join CRD_CATALOGO_POLIZAS Cat on Pol.cod_poliza = Cat.cod_poliza
-                left join reg_creditos Reg on Pol.id_solicitud_poliza = Reg.id_solicitud
-                where Pol.id_solicitud = @Operacion
-                order by Pol.num_poliza;";
+                    count(distinct C.id_solicitud) as creditos_vinculados,
+                    count(distinct case when C.estado = 'A' then C.id_solicitud end)
+                        as creditos_activos,
+                    isnull(stuff((
+                        select ', ' + convert(varchar(20), Vinculado.id_solicitud)
+                        from dbo.CRD_OPERACION_POLIZAS PV
+                        inner join dbo.REG_CREDITOS Vinculado
+                            on Vinculado.id_solicitud = PV.id_solicitud
+                        where PV.id_solicitud_poliza = Pol.id_solicitud_poliza
+                          and Pol.id_solicitud_poliza > 0
+                          and (
+                              Pol.cod_poliza = 'PIV1'
+                              or ltrim(rtrim(Cat.descripcion)) collate Latin1_General_100_CI_AI in (
+                                  'Poliza de Incendio Comercial',
+                                  'Poliza Incendio Comercial',
+                                  'Incendio Comercial'
+                              )
+                          )
+                        group by Vinculado.id_solicitud
+                        order by Vinculado.id_solicitud
+                        for xml path(''), type
+                    ).value('.', 'nvarchar(max)'), 1, 2, ''), '') as operaciones_vinculadas
+                from dbo.CRD_OPERACION_POLIZAS P
+                inner join dbo.REG_CREDITOS C
+                    on C.id_solicitud = P.id_solicitud
+                where P.id_solicitud_poliza = Pol.id_solicitud_poliza
+                  and Pol.id_solicitud_poliza > 0
+                  and (
+                      Pol.cod_poliza = 'PIV1'
+                      or ltrim(rtrim(Cat.descripcion)) collate Latin1_General_100_CI_AI in (
+                          'Poliza de Incendio Comercial',
+                          'Poliza Incendio Comercial',
+                          'Incendio Comercial'
+                      )
+                  )
+            ) Vinculos
+            where Pol.id_solicitud = @Operacion
+            order by Pol.num_poliza;";
 
             var resp = DbHelper.ExecuteListQuery<CrPolizasRegistroListaBase>(
                 _portalDb,
@@ -218,7 +265,10 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                     estado = x.estado,
                     cuota = x.cuota,
                     monto = x.monto,
-                    id_solicitud_poliza = x.id_solicitud_poliza
+                    id_solicitud_poliza = x.id_solicitud_poliza,
+                    creditos_vinculados = x.creditos_vinculados,
+                    creditos_activos = x.creditos_activos,
+                    operaciones_vinculadas = x.operaciones_vinculadas
                 })
                 .ToList();
 

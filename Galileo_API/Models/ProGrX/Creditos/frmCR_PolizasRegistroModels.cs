@@ -37,6 +37,9 @@ namespace Galileo_API.Models.ProGrX.Creditos
         public string estado { get; set; } = string.Empty;
         public decimal cuota { get; set; } = 0;
         public decimal monto { get; set; } = 0;
+        public int creditos_vinculados { get; set; } = 0;
+        public int creditos_activos { get; set; } = 0;
+        public string operaciones_vinculadas { get; set; } = string.Empty;
     }
 
     public class CrPolizasRegistroFormData
@@ -126,6 +129,9 @@ namespace Galileo_API.Models.ProGrX.Creditos
         public decimal cuota { get; set; } = 0;
         public decimal monto { get; set; } = 0;
         public int id_solicitud_poliza { get; set; } = 0;
+        public int creditos_vinculados { get; set; } = 0;
+        public int creditos_activos { get; set; } = 0;
+        public string operaciones_vinculadas { get; set; } = string.Empty;
     }
 
     internal sealed class CrPolizasRegistroDetalleBase

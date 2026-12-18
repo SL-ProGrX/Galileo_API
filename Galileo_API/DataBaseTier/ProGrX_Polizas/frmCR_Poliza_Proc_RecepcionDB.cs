@@ -205,7 +205,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             try
             {
                 using var conn = _portalDb.CreateConnection(codEmpresa);
-                return ResultadoSp(SpCorteValida(conn, corte, codPoliza, idFactura));
+                return ResultadoSp(SpCorteValida(conn, corte, codPoliza, idFactura), esValidacion: true);
             }
             catch (Exception ex)
             {
@@ -220,16 +220,22 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
         /// <summary>
         /// Convierte el resultado Pass/Mensaje de un SP en ErrorDto (Pass = 0 se devuelve como error con el mensaje).
         /// </summary>
-        private static ErrorDto<PolizaAseguradoraCorte?> ResultadoSp(PolizaAseguradoraCorte? resultado)
+        private static ErrorDto<PolizaAseguradoraCorte?> ResultadoSp(
+            PolizaAseguradoraCorte? resultado, bool esValidacion = false)
         {
             if (resultado is null)
             {
-                return DbHelper.CreateErrorResponse<PolizaAseguradoraCorte?>("El proceso no devolvió resultado.");
+                return DbHelper.CreateErrorResponse<PolizaAseguradoraCorte?>(
+                    "El proceso no devolvió resultado.", -1);
             }
 
-            return resultado.pass == 0
-                ? DbHelper.CreateErrorResponse<PolizaAseguradoraCorte?>(resultado.mensaje, -1, resultado)
-                : DbHelper.CreateOkResponse<PolizaAseguradoraCorte?>(resultado);
+            if (resultado.pass != 0)
+            {
+                return DbHelper.CreateOkResponse<PolizaAseguradoraCorte?>(resultado);
+            }
+
+            var codigo = esValidacion && !string.IsNullOrWhiteSpace(resultado.mensaje) ? -2 : -1;
+            return DbHelper.CreateErrorResponse<PolizaAseguradoraCorte?>(resultado.mensaje, codigo, resultado);
         }
 
         /// <summary>

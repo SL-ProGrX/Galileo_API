@@ -29,6 +29,18 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 var usuario = request.usuario?.Trim() ?? string.Empty;
                 var codPreanalisisActual = request.cod_preanalisis?.Trim() ?? string.Empty;
                 var esNuevo = string.IsNullOrEmpty(codPreanalisisActual);
+                request.cod_oficina = request.cod_oficina?.Trim() ?? string.Empty;
+                if (request.cod_oficina.Length > 0 && !OficinaActiva(connection, request.cod_oficina))
+                {
+                    response.Code = -1;
+                    response.Description = MensajeOficinaInvalida;
+                    return response;
+                }
+
+                if (request.cod_oficina.Length == 0)
+                {
+                    request.cod_oficina = ResolverOficinaGuardado(connection, request, codPreanalisisActual);
+                }
 
                 // VB6: spCrdFormaliza_Valida_Rangos '<cedula>','<linea>',<monto>,<tasa>,<plazo>,'<destino>','<garantia>',0
                 // No bloquea el guardado; su mensaje reemplaza CUMPLIMIENTO_NOTAS.
@@ -137,8 +149,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
         /// el dato no está disponible en el formulario):
         ///   - TASA_PTS_BONO: VB6 lo inicializa en 0 (línea 10658) y solo lo recalcula tras
         ///     validar membresía de socio (lógica de bono no trazada aún) — se usa 0.
-        ///   - pOficina: EXEC sbSIFOficinasUsuario '&lt;usuario&gt;' (campo Titular), igual que
-        ///     VB6 al iniciar sesión (mProGrX_Main.bas).
+        ///   - pOficina: selección manual del estudio, vacía si todavía no se eligió.
         /// </summary>
         private static string GuardarNuevo(
             IDbConnection connection,
@@ -158,7 +169,6 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
 
             var expedienteRef = tipoExpediente == "S" ? request.cod_preanalisis_ref.Trim() : null;
 
-            var oficina = ObtenerOficinaTitular(connection, usuario);
             var edad = CalcularEdad(request.fecha_nacimiento);
             var cph = string.IsNullOrWhiteSpace(request.cph) ? "0" : request.cph.Trim();
             var garantiaFondo = string.Equals(request.garantia?.Trim(), "Y", StringComparison.OrdinalIgnoreCase)
@@ -209,7 +219,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 Garantia = request.garantia?.Trim() ?? string.Empty,
                 request.fiadores,
                 GarantiaFondo = garantiaFondo,
-                Oficina = oficina,
+                Oficina = request.cod_oficina,
                 TasaPtsBono = tasaPtsBono,
                 GarantiaFondoContrato = garantiaFondoContrato,
                 Edad = edad,
@@ -368,9 +378,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             // ---- Fase 3: ambigüedades resueltas leyendo sbEstudio_Guarda_Modifica directamente ----
             parameters.Add("@MONTO_POLIZA_VEHICULO", request.monto_poliza_prenda_vehiculo, DbType.Decimal);
             parameters.Add("@LIQUIDO_TOTAL", request.total_liquido_persona, DbType.Decimal);
-            // COD_OFICINA (#61) en VB6 = GLOBALES.gOficinaTitular (oficina del USUARIO logueado,
-            // no del expediente) — mismo criterio que GuardarNuevo.
-            parameters.Add("@COD_OFICINA", ObtenerOficinaTitular(connection, usuario), DbType.String);
+            parameters.Add("@COD_OFICINA", request.cod_oficina, DbType.String);
             parameters.Add("@ID_SOLICITUD", int.TryParse(request.asignado_operacion, out var idSolicitud) ? idSolicitud : (int?)null, DbType.Int32);
             // GARANTIA_FND_CONTRATO (#63) = cboFondoContrato.ItemData cuando la garantía es de
             // Fondos ("Y" en VB6); Angular usa credito.contrato para ese mismo combo.
@@ -500,9 +508,20 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             try { connection.Execute("EXEC spCRDPreaFianzas @Expediente, 'I'", parameters); } catch { /* no bloqueante */ }
             try { connection.Execute("EXEC spCRDPreaCreditosTransito @Expediente, 'I', 0", parameters); } catch { /* no bloqueante */ }
 
-            // VB6: m_NumPagos por defecto es 2 (línea 15393); solo cambia tras cargar datos
-            // de frecuencia de pago del socio, que Angular no rastrea todavía.
-            try { connection.Execute("EXEC spCRDPreaImportCreditosVigentes @Expediente, 2", parameters); } catch { /* no bloqueante */ }
+            // Usar el mismo corte de colilla que las deducciones manuales.
+            try
+            {
+                var numPagos = ObtenerNumPagosDeduccion(connection, codPreanalisis);
+                connection.Execute(
+                    "EXEC spCRDPreaImportCreditosVigentes @Expediente, @NumPagos",
+                    new { Expediente = codPreanalisis, NumPagos = numPagos });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    "No se pudieron importar los créditos vigentes del expediente {0}: {1}",
+                    codPreanalisis, ex.Message);
+            }
         }
 
         /// <summary>
@@ -537,31 +556,47 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             }
         }
 
-        /// <summary>EXEC sbSIFOficinasUsuario '&lt;usuario&gt;' -> campo Titular. VB6:
-        /// GLOBALES.gOficinaTitular, asignado al iniciar sesión (mProGrX_Main.bas línea 2887).</summary>
-        private static string ObtenerOficinaTitular(IDbConnection connection, string usuario)
+        private static string ObtenerOficinaGuardada(IDbConnection connection, string expediente)
         {
-            if (string.IsNullOrWhiteSpace(usuario))
+            return connection.QueryFirstOrDefault<string>(
+                "SELECT COD_OFICINA FROM dbo.CRD_PREA_PREANALISIS WHERE COD_PREANALISIS = @Expediente",
+                new { Expediente = expediente })?.Trim() ?? string.Empty;
+        }
+
+        private static string ObtenerOficinaActivaExpediente(IDbConnection connection, string expediente)
+        {
+            const string sql = @"
+                SELECT P.COD_OFICINA
+                FROM dbo.CRD_PREA_PREANALISIS P
+                INNER JOIN dbo.SIF_OFICINAS O ON O.COD_OFICINA = P.COD_OFICINA
+                WHERE P.COD_PREANALISIS = @Expediente AND O.ESTADO = 1";
+            return connection.QueryFirstOrDefault<string>(sql, new { Expediente = expediente })?.Trim() ?? string.Empty;
+        }
+
+        private static string ResolverOficinaGuardado(
+            IDbConnection connection, FrmPreaEstudiov2GuardarRequest request, string expediente)
+        {
+            if (expediente.Length > 0)
             {
-                return string.Empty;
+                var guardada = ObtenerOficinaGuardada(connection, expediente);
+                if (guardada.Length > 0)
+                    return guardada;
             }
 
-            try
-            {
-                const string sql = "EXEC sbSIFOficinasUsuario @Usuario";
-                var row = connection.QueryFirstOrDefault(sql, new { Usuario = usuario }) as IDictionary<string, object>;
-                if (row is null)
-                {
-                    return string.Empty;
-                }
+            var padre = request.cod_preanalisis_ref?.Trim();
+            return string.Equals(request.tipo_preanalisis?.Trim(), "S", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrEmpty(padre)
+                ? ObtenerOficinaActivaExpediente(connection, padre)
+                : string.Empty;
+        }
 
-                var dict = new Dictionary<string, object>(row, StringComparer.OrdinalIgnoreCase);
-                return GetString(dict, "Titular");
-            }
-            catch
-            {
-                return string.Empty;
-            }
+        private const string MensajeOficinaInvalida = "Seleccione una oficina activa en la pestaña Salarios.";
+
+        private static bool OficinaActiva(IDbConnection connection, string codigo)
+        {
+            return !string.IsNullOrWhiteSpace(codigo) && connection.ExecuteScalar<int>(
+                "SELECT COUNT(*) FROM dbo.SIF_OFICINAS WHERE COD_OFICINA = @Codigo AND ESTADO = 1",
+                new { Codigo = codigo.Trim() }) > 0;
         }
 
         private static int CalcularEdad(DateTime? fechaNacimiento)
