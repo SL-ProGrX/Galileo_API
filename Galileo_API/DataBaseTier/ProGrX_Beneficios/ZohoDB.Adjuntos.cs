@@ -63,7 +63,7 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
         /// <summary>
         /// Vuelve a cargar los archivos de un ticket que ya se importó como expediente.
         /// Solo agrega documentos: no cambia datos, estado ni pagos del expediente. Los archivos que ya estaban
-        /// registrados se omiten, así que se puede repetir sin duplicar. Si todo sale bien, limpia el aviso anterior.
+        /// registrados se omiten, así que se puede repetir sin duplicar. Cuando no hay errores, limpia el aviso anterior.
         /// </summary>
         public ErrorDto Adjuntos_Reimportar(int CodEmpresa, ZohoTicketAdd jsonZoho)
         {
