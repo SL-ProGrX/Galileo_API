@@ -396,6 +396,16 @@ namespace Galileo_API.BusinessLogic.ProGrX_EstudioCrd
                 };
             }
 
+            if (tipoPreanalisis == "E" && string.IsNullOrWhiteSpace(request.no_op_crm))
+            {
+                return new ErrorDto<FrmPreaEstudiov2GuardarResponse>
+                {
+                    Code = -1,
+                    Description = "Debe ingresar el número de operación CRM (No.Op.CRM).",
+                    Result = new FrmPreaEstudiov2GuardarResponse()
+                };
+            }
+
             if (tipoPreanalisis == "S" && string.IsNullOrWhiteSpace(request.cod_preanalisis_ref))
             {
                 return new ErrorDto<FrmPreaEstudiov2GuardarResponse>

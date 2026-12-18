@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Galileo_API.Filters;
 using Galileo.BusinessLogic.ProGrX_Beneficios;
 using Galileo.Models.AF;
 using Galileo.Models.ERROR;
@@ -82,6 +83,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Actualiza los datos de la persona.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.ModificaExpediente)]
         [HttpPost("Persona_Actualizar")]
         public ErrorDto Persona_Actualizar(int CodCliente, string cedula, string persona)
             => _bl.Persona_Actualizar(CodCliente, cedula, persona);
@@ -89,6 +91,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Guarda (inserta o actualiza) un teléfono del socio.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.ModificaExpediente)]
         [HttpPost("Telefono_Guardar")]
         public ErrorDto Telefono_Guardar(int CodCliente, [FromBody] AfiBeneTelefonoGuardar telefono)
             => _bl.Telefono_Guardar(CodCliente, telefono);
@@ -102,6 +105,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Elimina un teléfono del socio.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.ModificaExpediente)]
         [HttpDelete("Telefono_Eliminar")]
         public ErrorDto Telefono_Eliminar(int CodCliente, int id, string usuario)
             => _bl.Telefono_Eliminar(CodCliente, id, usuario);

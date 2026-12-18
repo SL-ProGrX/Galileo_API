@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Galileo_API.Filters;
 using Galileo.BusinessLogic.ProGrX_Beneficios;
 using Galileo.Models.AF;
 using Galileo.Models.ERROR;
@@ -40,6 +41,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Guarda (inserta o actualiza) la sanción del socio.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.ModificaExpediente)]
         [HttpPost("BeneSancionesSocio_Guardar")]
         public ErrorDto BeneSancionesSocio_Guardar(int CodCliente, [FromBody] AfiBeneSancionesDto sancion)
             => _bl.BeneSancionesSocio_Guardar(CodCliente, sancion);

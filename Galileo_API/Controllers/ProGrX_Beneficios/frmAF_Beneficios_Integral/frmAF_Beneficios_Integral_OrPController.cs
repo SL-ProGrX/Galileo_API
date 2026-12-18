@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Galileo_API.Filters;
 using Galileo.BusinessLogic.ProGrX_Beneficios;
 using Galileo.Models;
 using Galileo.Models.AF;
@@ -83,6 +84,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Agrega una orden de pago.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.PagoProgramar)]
         [HttpPost("AfiBeneficioIntegralOrdenPago_Agregar")]
         public ErrorDto AfiBeneficioIntegralOrdenPago_Agregar(int CodCliente, [FromBody] AfiBeneIntegralOrP beneficio)
             => _bl.AfiBeneficioIntegralOrdenPago_Agregar(CodCliente, beneficio);
@@ -90,6 +92,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Actualiza una orden de pago.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.PagoProgramar)]
         [HttpPost("AfiBeneficioIntegralOrdenPago_Actualizar")]
         public ErrorDto AfiBeneficioIntegralOrdenPago_Actualizar(int CodCliente, [FromBody] AfiBeneIntegralOrP beneficio)
             => _bl.AfiBeneficioIntegralOrdenPago_Actualizar(CodCliente, beneficio);
@@ -103,6 +106,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Inserta una proyección de pago.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.PagoProgramar)]
         [HttpPost("AfiBeneficioIntegralProyeccionPago_Insert")]
         public ErrorDto AfiBeneficioIntegralProyeccionPago_Insert(int CodCliente, [FromBody] AfiBenePagoProyecta beneficio)
             => _bl.AfiBeneficioIntegralProyeccionPago_Insertar(CodCliente, beneficio);
@@ -110,6 +114,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Actualiza una proyección de pago.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.PagoProgramar)]
         [HttpPost("AfiBeneficioIntegralProyeccionPago_Actualizar")]
         public ErrorDto AfiBeneficioIntegralProyeccionPago_Actualizar(int CodCliente, [FromBody] AfiBenePagoProyecta beneficio)
             => _bl.AfiBeneficioIntegralProyeccionPago_Actualizar(CodCliente, beneficio);
@@ -117,6 +122,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Elimina una proyección de pago.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.PagoProgramar)]
         [HttpPost("AfiBeneficioIntegralProyeccionPago_Eliminar")]
         public ErrorDto AfiBeneficioIntegralProyeccionPago_Eliminar(int CodCliente, int Plan_Id)
             => _bl.AfiBeneficioIntegralProyeccionPago_Eliminar(CodCliente, Plan_Id);

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Galileo_API.Filters;
 using Galileo.BusinessLogic.ProGrX_Beneficios;
 using Galileo.Models.AF;
 using Galileo.Models.ERROR;
@@ -34,6 +35,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Guarda (inserta o actualiza) el registro Crece.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.Aprobar)]
         [HttpPost("BeneSocioCrece_Guardar")]
         public ErrorDto BeneSocioCrece_Guardar(int CodCliente, [FromBody] AfiBeneSocioCreceDto beneficio)
             => _bl.BeneSocioCrece_Guardar(CodCliente, beneficio);
@@ -47,6 +49,7 @@ namespace Galileo.Controllers.ProGrX_Beneficios
         /// <summary>Guarda (inserta o actualiza) una sesión Crece.</summary>
         [Authorize]
         [ValidateAntiForgeryToken]
+        [RequierePermisoBeneficios(BenePermiso.Aprobar)]
         [HttpPost("BeneSocioCreceSesion_Guardar")]
         public ErrorDto BeneSocioCreceSesion_Guardar(int CodCliente, [FromBody] AfiBeneSocioCreceSesionesDto beneficio)
             => _bl.BeneSocioCreceSesion_Guardar(CodCliente, beneficio);

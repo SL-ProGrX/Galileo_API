@@ -613,9 +613,9 @@ OFFSET @Pagina ROWS FETCH NEXT @Paginacion ROWS ONLY;",
             {
                 var parameters = new
                 {
-                    Param1 = (object?)null,
-                    Param2 = (object?)null,
-                    param.IdSaldoFavor
+                    Banco = (short?)null,
+                    Documento = (string?)null,
+                    CodSaldoFavor = param.IdSaldoFavor
                 };
                 conn.Execute("spCajasNotificaDepositos", parameters, commandType: System.Data.CommandType.StoredProcedure);
                 return true;
