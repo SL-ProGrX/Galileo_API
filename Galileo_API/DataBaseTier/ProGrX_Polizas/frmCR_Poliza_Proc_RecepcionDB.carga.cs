@@ -29,7 +29,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             var errorRequest = ValidarCargaRequest(request);
             if (errorRequest is not null)
             {
-                return DbHelper.CreateErrorResponse<PolizaAseguradoraCorte?>(errorRequest);
+                return DbHelper.CreateErrorResponse<PolizaAseguradoraCorte?>(errorRequest, -2);
             }
 
             var datos = request.datos!;
@@ -40,14 +40,14 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 using var conn = _portalDb.CreateConnection(codEmpresa);
                 conn.Open();
 
-                var valida = ResultadoSp(SpCorteValida(conn, corte, datos.cod_poliza, datos.id_factura ?? 0));
-                if (valida.Code == -1)
+                var valida = ResultadoSp(SpCorteValida(conn, corte, datos.cod_poliza, datos.id_factura ?? 0), esValidacion: true);
+                if (valida.Code != 0)
                 {
                     return valida;
                 }
 
                 var maestro = ResolverMaestroCarga(conn, datos, usuario);
-                if (maestro.Code == -1)
+                if (maestro.Code != 0)
                 {
                     return maestro;
                 }
@@ -80,8 +80,13 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 return errorEncabezado;
             }
 
-            return request!.filas.Count == 0
-                ? "El archivo no contiene datos válidos."
+            if (request!.filas is null || request.filas.Count == 0)
+            {
+                return "El archivo no contiene datos válidos.";
+            }
+
+            return request.filas.Any(fila => string.IsNullOrWhiteSpace(fila?.cedula))
+                ? "Todas las filas del archivo deben indicar la cédula."
                 : null;
         }
 
