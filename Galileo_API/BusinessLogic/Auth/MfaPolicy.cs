@@ -10,6 +10,12 @@ public static class MfaPolicy
         return isPortalAdmin && !globalEnabled;
     }
 
+    public static string MetodoConContingencia(string metodo, bool appHabilitada)
+    {
+        return !appHabilitada && string.Equals(metodo, "APP", StringComparison.OrdinalIgnoreCase)
+            ? "MAIL" : metodo;
+    }
+
     public static TfaData ApplyGlobal(TfaData user, ParametrosDto global)
     {
         if (global.TFA_IND == true)

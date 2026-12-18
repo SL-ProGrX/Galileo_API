@@ -184,11 +184,38 @@ public sealed class AuthController : ControllerBase
 
         return response.Status switch
         {
-            "invalidCode" or "invalidChallenge" or AccountBlockedStatus or EstadoCambioContrasenaRequerido => Ok(response),
+            "invalidCode" or "invalidChallenge" or "mfaLocked" or AccountBlockedStatus or EstadoCambioContrasenaRequerido => Ok(response),
             "accessDenied" => StatusCode(StatusCodes.Status403Forbidden, response),
             AuthenticationUnavailableStatus => StatusCode(StatusCodes.Status503ServiceUnavailable, response),
             _ => Unauthorized(response),
         };
+    }
+
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    [HttpPost("SSecurity/Authenticator/Begin")]
+    public ActionResult<AuthResponseDto> BeginAuthenticator([FromBody] MfaVerifyRequest request)
+    {
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.Pragma = "no-cache";
+        return Ok(_auth.BeginAppEnrollment(request));
+    }
+
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    [HttpPost("SSecurity/Authenticator/Confirm")]
+    public ActionResult<AuthResponseDto> ConfirmAuthenticator(
+        [FromBody] MfaVerifyRequest request,
+        [FromHeader(Name = "User-Agent")] string? userAgent,
+        [FromHeader(Name = "X-Client-Platform")] string? clientPlatform)
+    {
+        var response = _auth.ConfirmAppEnrollment(request, GetSessionClientInfo(userAgent, clientPlatform));
+        if (response.Status == "authenticated")
+        {
+            RevokePreviousBrowserSession(AuthApplications.SSecurity);
+            SetRefreshCookie(AuthApplications.SSecurity, response.RefreshToken);
+        }
+        return Ok(response);
     }
 
     [AllowAnonymous]
@@ -551,7 +578,7 @@ public sealed class AuthController : ControllerBase
 
         return response.Status switch
         {
-            "mfaRequired" or EstadoCambioContrasenaRequerido or AccountBlockedStatus => Ok(response),
+            "mfaRequired" or "enrollmentEmailRequired" or "mfaLocked" or EstadoCambioContrasenaRequerido or AccountBlockedStatus => Ok(response),
             "accessDenied" => StatusCode(StatusCodes.Status403Forbidden, response),
             AuthenticationUnavailableStatus => StatusCode(StatusCodes.Status503ServiceUnavailable, response),
             _ => Unauthorized(response),

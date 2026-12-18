@@ -1,0 +1,167 @@
+using Dapper;
+using Galileo.BusinessLogic.Auth;
+using Galileo.DataBaseTier;
+using Galileo.DataBaseTier.Auth;
+using Galileo.Models;
+using Galileo.Models.Auth;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Data.SqlClient;
+using System.Security.Cryptography;
+
+namespace Galileo.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize]
+[EnableRateLimiting("auth")]
+public sealed class AuthenticatorController : ControllerBase
+{
+    private readonly IConfiguration configuration;
+    private readonly AuthenticatorEmailChallenges challenges;
+    private readonly AuthenticatorRepository repository;
+
+    public AuthenticatorController(IConfiguration configuration, AuthenticatorEmailChallenges challenges)
+    {
+        this.configuration = configuration;
+        this.challenges = challenges;
+        repository = new AuthenticatorRepository(configuration);
+    }
+
+    [HttpGet("Status")]
+    public IActionResult Status()
+    {
+        if (!TryIdentity(out var userId, out _, out _)) return Forbid();
+        var enabled = repository.AppPermitida();
+        Response.Headers.CacheControl = "no-store";
+        if (!enabled) return Ok(new { enabled = false, enrolled = false });
+        try { return Ok(new { enabled = true, enrolled = repository.IsEnrolled(userId) }); }
+        catch (SqlException) { return StatusCode(503); }
+    }
+
+    [HttpGet("Status/{userId:int}")]
+    public IActionResult UserStatus(int userId)
+    {
+        if (!TryIdentity(out _, out _, out var actor)) return Forbid();
+        if (userId <= 0) return BadRequest();
+        try
+        {
+            if (!new SeguridadPortalDb(configuration).Sys_Portal_Admin_Valid(actor)) return Forbid();
+            Response.Headers.CacheControl = "no-store";
+            return Ok(new { enrolled = repository.IsEnrolled(userId) });
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException)
+        {
+            return StatusCode(503, new { message = "No fue posible consultar la vinculación." });
+        }
+    }
+
+    [HttpPost("Email")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SendEmail()
+    {
+        if (!TryIdentity(out var userId, out var sessionId, out var username)) return Forbid();
+        if (!repository.AppPermitida()) return NotFound();
+        try
+        {
+            if (configuration["AppSettings:EnviaEmail"] != "Y") return StatusCode(503);
+            if (repository.IsEnrolled(userId)) return Conflict(new { message = "La app ya está vinculada." });
+            using var connection = new SqlConnection(configuration.GetConnectionString("DefaultConnString"));
+            var email = connection.QuerySingleOrDefault<string>(
+                "SELECT EMAIL FROM dbo.US_USUARIOS WHERE UserID = @userId AND USUARIO = @username",
+                new { userId, username });
+            if (string.IsNullOrWhiteSpace(email)) return BadRequest(new { message = "No hay un correo registrado para el usuario." });
+            var code = challenges.Start(userId, sessionId, DateTime.UtcNow);
+            if (code is null) return StatusCode(429, new { message = "Espere antes de solicitar otro código." });
+            var sent = await new LogonDB(configuration).TfaCodigoEmail_Enviar(
+                new TfaDatosCorreo { email = email, codigo = code }, "SSecurity", vinculacion: true);
+            return sent.Code == 0 ? NoContent() : StatusCode(503, new { message = "No fue posible enviar el código." });
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException)
+        {
+            return StatusCode(503, new { message = "No fue posible iniciar la vinculación." });
+        }
+    }
+
+    [HttpPost("Begin")]
+    [ValidateAntiForgeryToken]
+    public IActionResult Begin([FromBody] AuthenticatorCodeRequest request)
+    {
+        if (!TryIdentity(out var userId, out var sessionId, out var username)) return Forbid();
+        if (!repository.AppPermitida()) return NotFound();
+        if (!challenges.Verify(userId, sessionId, request.Code ?? "", DateTime.UtcNow))
+            return BadRequest(new { message = "El código no es válido o venció." });
+        try
+        {
+            var secret = repository.BeginEnrollment(userId);
+            try
+            {
+                var provision = TotpProvisioning.Create(secret, username);
+                Response.Headers.CacheControl = "no-store";
+                Response.Headers.Pragma = "no-cache";
+                return Ok(new { secret = provision.Secret, uri = provision.Uri });
+            }
+            finally { CryptographicOperations.ZeroMemory(secret); }
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException or CryptographicException)
+        {
+            challenges.RevokeGrant(userId);
+            return StatusCode(503, new { message = "No fue posible iniciar la vinculación." });
+        }
+    }
+
+    [HttpPost("Confirm")]
+    [ValidateAntiForgeryToken]
+    public IActionResult Confirm([FromBody] AuthenticatorCodeRequest request)
+    {
+        if (!TryIdentity(out var userId, out var sessionId, out _)) return Forbid();
+        if (!repository.AppPermitida()) return NotFound();
+        if (!challenges.CanConfirm(userId, sessionId, DateTime.UtcNow)) return Forbid();
+        try
+        {
+            if (!repository.ConfirmEnrollment(userId, request.Code ?? ""))
+                return BadRequest(new { message = "El código no es válido o venció." });
+            challenges.RevokeGrant(userId);
+            return NoContent();
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException or CryptographicException)
+        {
+            return StatusCode(503, new { message = "No fue posible confirmar la vinculación." });
+        }
+    }
+
+    [HttpPost("Reset/{userId:int}")]
+    [ValidateAntiForgeryToken]
+    public IActionResult Reset(int userId)
+    {
+        if (!TryIdentity(out _, out _, out var actor)) return Forbid();
+        if (userId <= 0) return BadRequest();
+        try
+        {
+            if (!new SeguridadPortalDb(configuration).Sys_Portal_Admin_Valid(actor)) return Forbid();
+            if (!repository.Reset(userId, actor)) return NotFound(new { message = "El usuario no tiene una app vinculada o pendiente." });
+            challenges.Clear(userId);
+            return NoContent();
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException)
+        {
+            return StatusCode(503, new { message = "No fue posible restablecer la aplicación autenticadora." });
+        }
+    }
+
+    private bool TryIdentity(out int userId, out string sessionId, out string username)
+    {
+        sessionId = User.FindFirst("sid")?.Value ?? "";
+        username = User.FindFirst("UserName")?.Value ?? "";
+        return int.TryParse(User.FindFirst("UserId")?.Value, out userId) && userId > 0 &&
+            !string.IsNullOrWhiteSpace(sessionId) && !string.IsNullOrWhiteSpace(username) &&
+            string.Equals(User.FindFirst("app")?.Value, AuthApplications.SSecurity, StringComparison.OrdinalIgnoreCase);
+    }
+
+}
+
+public sealed class AuthenticatorCodeRequest
+{
+    public string? Code { get; set; }
+}

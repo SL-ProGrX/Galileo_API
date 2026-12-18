@@ -27,6 +27,23 @@ namespace Galileo.Controllers
             return new ParametrosBL(_config).Parametros_Obtener();
         }
 
+        [HttpPost("Parametros2FA_Actualizar")]
+        [ValidateAntiForgeryToken]
+        public ActionResult<ErrorDto> Parametros2FA_Actualizar(Parametros2FaRequest request)
+        {
+            var actor = User.FindFirst("UserName")?.Value ?? User.FindFirst(ClaimTypes.Name)?.Value;
+            if (string.IsNullOrWhiteSpace(actor) ||
+                !string.Equals(User.FindFirst("app")?.Value, AuthApplications.SSecurity, StringComparison.OrdinalIgnoreCase) ||
+                !new SeguridadPortalDb(_config).Sys_Portal_Admin_Valid(actor))
+                return Forbid();
+            if (request.TFA_IND is null && request.TFA_METODO is null && request.APP_HABILITADA is null)
+                return BadRequest(new { message = "No se indicó ningún parámetro para actualizar." });
+            if (request.TFA_METODO is not null && !Metodo2FaValido(request.TFA_METODO))
+                return BadRequest(new { message = "El método global de 2FA debe ser MAIL o APP." });
+            if (request.TFA_METODO is not null) request.TFA_METODO = request.TFA_METODO.Trim().ToUpperInvariant();
+            return Ok(new ParametrosDB(_config).Parametros2FaActualizar(request, actor.Trim()));
+        }
+
 
         [HttpPost("Parametros_Insertar")]
         [ValidateAntiForgeryToken]
@@ -40,11 +57,15 @@ namespace Galileo.Controllers
             if (!new SeguridadPortalDb(_config).Sys_Portal_Admin_Valid(actor))
                 return Forbid();
 
-            if (request.TFA_IND is null || !string.Equals(request.TFA_METODO?.Trim(), "MAIL", StringComparison.OrdinalIgnoreCase))
-                return BadRequest(new { message = "El único método de 2FA disponible es MAIL." });
+            if (request.TFA_IND is null || !Metodo2FaValido(request.TFA_METODO))
+                return BadRequest(new { message = "El método global de 2FA debe ser MAIL o APP." });
 
-            request.TFA_METODO = "MAIL";
+            request.TFA_METODO = request.TFA_METODO!.Trim().ToUpperInvariant();
             return Ok(new ParametrosBL(_config).Parametros_Insertar(request, actor.Trim()));
         }
+
+        private static bool Metodo2FaValido(string? metodo) =>
+            string.Equals(metodo?.Trim(), "MAIL", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(metodo?.Trim(), "APP", StringComparison.OrdinalIgnoreCase);
     }
 }

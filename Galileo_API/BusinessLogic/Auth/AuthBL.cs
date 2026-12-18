@@ -2,8 +2,10 @@ using Galileo.DataBaseTier;
 using Galileo.BusinessLogic;
 using Galileo.Models;
 using Galileo.Models.Auth;
+using Galileo.DataBaseTier.Auth;
 using Microsoft.Data.SqlClient;
 using System.Net;
+using System.Security.Cryptography;
 
 namespace Galileo.BusinessLogic.Auth;
 
@@ -17,27 +19,34 @@ public sealed class AuthBL
     private const string PolicyLookupFailureMessage = "No fue posible consultar las políticas de contraseña.";
 
     private readonly LogonDB _logonDb;
+    private readonly AuthenticatorRepository _authenticator;
     private readonly PerfilUsuarioDB _perfilDb;
     private readonly SeguridadPortalDb _seguridadPortalDb;
     private readonly SeguridadPortalBl _seguridadPortalBl;
     private readonly CambiarContrasenaDB _cambiarContrasenaDb;
     private readonly AccessTokenService _accessTokenService;
     private readonly AuthSessionStore _sessionStore;
+    private readonly AuthenticatorEmailChallenges _enrollmentChallenges;
+    private readonly IConfiguration _configuration;
     private readonly JwtDto _jwtSettings;
     private readonly string _galileoAppName;
 
     public AuthBL(
         IConfiguration configuration,
         AccessTokenService accessTokenService,
-        AuthSessionStore sessionStore)
+        AuthSessionStore sessionStore,
+        AuthenticatorEmailChallenges? enrollmentChallenges = null)
     {
         _logonDb = new LogonDB(configuration);
+        _authenticator = new AuthenticatorRepository(configuration);
         _perfilDb = new PerfilUsuarioDB(configuration);
         _seguridadPortalDb = new SeguridadPortalDb(configuration);
         _seguridadPortalBl = new SeguridadPortalBl(configuration);
         _cambiarContrasenaDb = new CambiarContrasenaDB(configuration);
         _accessTokenService = accessTokenService;
         _sessionStore = sessionStore;
+        _enrollmentChallenges = enrollmentChallenges ?? new AuthenticatorEmailChallenges();
+        _configuration = configuration;
         _jwtSettings = configuration.GetSection("Jwt").Get<JwtDto>() ?? new JwtDto();
         _galileoAppName = configuration["AppSettings:GalileoAppName"] ?? "Galileo";
     }
@@ -362,11 +371,42 @@ public sealed class AuthBL
     private async Task<AuthResponseDto> CreateMfaChallengeAsync(AuthUserDto user, string application, TfaData tfa)
     {
         var method = string.IsNullOrWhiteSpace(tfa.tfa_metodo) ? "UNKNOWN" : tfa.tfa_metodo.Trim().ToUpperInvariant();
+        if (method == "APP")
+            method = MfaPolicy.MetodoConContingencia(method, _authenticator.AppPermitida());
+        if (method == "APP" && IsSSecurity(application))
+        {
+            if (!_authenticator.IsEnrolled(user.UserId))
+            {
+                if (_configuration["AppSettings:EnviaEmail"] != "Y" || string.IsNullOrWhiteSpace(tfa.email))
+                    return AuthenticationUnavailable("No fue posible iniciar la vinculación. Contacte al administrador del portal.");
+                var enrollment = _sessionStore.CreateChallenge(user, application, new[] { "APP" }, "appEnrollment");
+                var code = _enrollmentChallenges.Start(user.UserId, enrollment.Token, DateTime.UtcNow);
+                if (code is null)
+                {
+                    _sessionStore.TryConsumeChallenge(enrollment.Token, application, out _);
+                    return AuthenticationUnavailable("Espere antes de solicitar otro código de vinculación.");
+                }
+                var email = await _logonDb.TfaCodigoEmail_Enviar(
+                    new TfaDatosCorreo { email = tfa.email, codigo = code }, "SSecurity", vinculacion: true);
+                if (email.Code != 0)
+                {
+                    _sessionStore.TryConsumeChallenge(enrollment.Token, application, out _);
+                    return AuthenticationUnavailable("No fue posible enviar el código de vinculación.");
+                }
+                return new AuthResponseDto { Status = "enrollmentEmailRequired", ChallengeToken = enrollment.Token,
+                    ChallengeExpiresAtUtc = enrollment.ExpiresAtUtc };
+            }
+            var lockedUntil = _authenticator.GetLockedUntilUtc(user.UserId);
+            if (lockedUntil > DateTime.UtcNow) return MfaLocked(lockedUntil.Value);
+            return CreateMfaRequiredResponse(_sessionStore.CreateChallenge(user, application, new[] { method }));
+        }
         if (method != "MAIL")
         {
             return AuthenticationUnavailable($"El método de verificación {method} no está disponible.");
         }
 
+        if (string.IsNullOrWhiteSpace(tfa.email))
+            return AuthenticationUnavailable("No hay un correo registrado para recibir el código. Contacte al administrador del portal.");
         var sent = await _logonDb.TFA_Codigo_EnviarMAIL(
             user.Usuario,
             tfa.email,
@@ -378,6 +418,63 @@ public sealed class AuthBL
 
         var challenge = _sessionStore.CreateChallenge(user, application, new[] { method });
         return CreateMfaRequiredResponse(challenge);
+    }
+
+    public AuthResponseDto BeginAppEnrollment(MfaVerifyRequest request)
+    {
+        if (!_authenticator.AppPermitida())
+            return AuthenticationUnavailable("La autenticación por aplicación no está disponible. Contacte al administrador del portal.");
+        if (request is null || string.IsNullOrWhiteSpace(request.ChallengeToken) ||
+            !_sessionStore.TryGetChallenge(request.ChallengeToken, AuthApplications.SSecurity, out var challenge) ||
+            challenge.Purpose != "appEnrollment") return new AuthResponseDto { Status = InvalidChallengeStatus };
+        if (!_enrollmentChallenges.Verify(challenge.User.UserId, challenge.Token, request.Codigo ?? "", DateTime.UtcNow))
+        {
+            _sessionStore.RegisterChallengeFailure(challenge.Token, AuthApplications.SSecurity);
+            return new AuthResponseDto { Status = InvalidCodeStatus };
+        }
+        try
+        {
+            var secret = _authenticator.BeginEnrollment(challenge.User.UserId);
+            try
+            {
+                var provision = TotpProvisioning.Create(secret, challenge.User.Usuario);
+                return new AuthResponseDto { Status = "enrollmentAppRequired", AuthenticatorSecret = provision.Secret,
+                    AuthenticatorUri = provision.Uri };
+            }
+            finally { CryptographicOperations.ZeroMemory(secret); }
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException or CryptographicException)
+        {
+            _enrollmentChallenges.RevokeGrant(challenge.User.UserId);
+            return AuthenticationUnavailable("No fue posible iniciar la vinculación.");
+        }
+    }
+
+    public AuthResponseDto ConfirmAppEnrollment(MfaVerifyRequest request, AuthSessionClientInfo? clientInfo)
+    {
+        if (!_authenticator.AppPermitida())
+            return AuthenticationUnavailable("La autenticación por aplicación no está disponible. Contacte al administrador del portal.");
+        if (request is null || string.IsNullOrWhiteSpace(request.ChallengeToken) ||
+            !_sessionStore.TryGetChallenge(request.ChallengeToken, AuthApplications.SSecurity, out var challenge) ||
+            challenge.Purpose != "appEnrollment" ||
+            !_enrollmentChallenges.CanConfirm(challenge.User.UserId, challenge.Token, DateTime.UtcNow))
+            return new AuthResponseDto { Status = InvalidChallengeStatus };
+        try
+        {
+            if (!_authenticator.ConfirmEnrollment(challenge.User.UserId, request.Codigo ?? ""))
+            {
+                _sessionStore.RegisterChallengeFailure(challenge.Token, AuthApplications.SSecurity);
+                return new AuthResponseDto { Status = InvalidCodeStatus };
+            }
+            if (!_sessionStore.TryConsumeChallenge(challenge.Token, AuthApplications.SSecurity, out _))
+                return new AuthResponseDto { Status = InvalidChallengeStatus };
+            _enrollmentChallenges.RevokeGrant(challenge.User.UserId);
+            return CompleteSSecurityAuthentication(challenge.User, "pwd,mfa", clientInfo);
+        }
+        catch (Exception ex) when (ex is SqlException or InvalidOperationException or CryptographicException)
+        {
+            return AuthenticationUnavailable("No fue posible confirmar la vinculación.");
+        }
     }
 
     private static AuthResponseDto CreateMfaRequiredResponse(AuthSessionStore.ChallengeState challenge)
@@ -422,21 +519,56 @@ public sealed class AuthBL
             return new AuthResponseDto { Status = InvalidChallengeStatus };
         }
 
-        var validation = _logonDb.TFA_Codigo_Validar(challenge.User.Usuario, request.Codigo.Trim());
-        if (validation.Code is null or < 0)
+        if (challenge.Methods.Contains("APP", StringComparer.OrdinalIgnoreCase))
         {
-            return AuthenticationUnavailable(validation.Description);
+            if (!IsSSecurity(application) || !_authenticator.AppPermitida())
+                return AuthenticationUnavailable("La autenticación por aplicación no está disponible. Contacte al administrador del portal.");
+            try
+            {
+                var result = _authenticator.Verify(challenge.User.UserId, request.Codigo.Trim());
+                if (result.LockedUntilUtc is DateTime lockedUntil && lockedUntil > DateTime.UtcNow)
+                {
+                    _sessionStore.TryConsumeChallenge(request.ChallengeToken, application, out _);
+                    return MfaLocked(lockedUntil);
+                }
+                if (!result.Valid)
+                {
+                    _sessionStore.RegisterChallengeFailure(request.ChallengeToken, application);
+                    return new AuthResponseDto
+                    {
+                        Status = InvalidCodeStatus,
+                        Detail = result.AttemptsRemaining switch
+                        {
+                            1 => "Código incorrecto. Te queda un intento antes de que se bloquee la verificación durante 15 minutos.",
+                            > 1 => $"Código incorrecto. Te quedan {result.AttemptsRemaining} intentos antes del bloqueo.",
+                            _ => null,
+                        },
+                    };
+                }
+            }
+            catch (Exception ex) when (ex is SqlException or InvalidOperationException or CryptographicException)
+            {
+                return AuthenticationUnavailable("No fue posible verificar el código de la aplicación autenticadora.");
+            }
         }
-
-        if (validation.Code == 3)
+        else
         {
-            return new AuthResponseDto { Status = InvalidChallengeStatus };
-        }
+            var validation = _logonDb.TFA_Codigo_Validar(challenge.User.Usuario, request.Codigo.Trim());
+            if (validation.Code is null or < 0)
+            {
+                return AuthenticationUnavailable(validation.Description);
+            }
 
-        if (validation.Code != 1)
-        {
-            _sessionStore.RegisterChallengeFailure(request.ChallengeToken, application);
-            return new AuthResponseDto { Status = InvalidCodeStatus };
+            if (validation.Code == 3)
+            {
+                return new AuthResponseDto { Status = InvalidChallengeStatus };
+            }
+
+            if (validation.Code != 1)
+            {
+                _sessionStore.RegisterChallengeFailure(request.ChallengeToken, application);
+                return new AuthResponseDto { Status = InvalidCodeStatus };
+            }
         }
 
         if (!_sessionStore.TryConsumeChallenge(request.ChallengeToken, application, out _))
@@ -454,6 +586,12 @@ public sealed class AuthBL
         {
             return AuthenticationUnavailable(ex.Message);
         }
+    }
+
+    private static AuthResponseDto MfaLocked(DateTime lockedUntilUtc)
+    {
+        var seconds = (int)Math.Max(1, Math.Ceiling((DateTime.SpecifyKind(lockedUntilUtc, DateTimeKind.Utc) - DateTime.UtcNow).TotalSeconds));
+        return new AuthResponseDto { Status = "mfaLocked", RetryAfterSeconds = seconds };
     }
 
     public async Task<AuthResponseDto> ResendMfaAsync(MfaResendRequest request, string application)
@@ -480,7 +618,9 @@ public sealed class AuthBL
         try
         {
             var tfa = _logonDb.TFA_Efectivo_Load(challenge.User.Usuario);
-            if (!tfa.tfa_ind || !string.Equals(tfa.tfa_metodo, "MAIL", StringComparison.OrdinalIgnoreCase))
+            var metodo = (tfa.tfa_metodo ?? "").Trim().ToUpperInvariant();
+            if (metodo == "APP") metodo = MfaPolicy.MetodoConContingencia(metodo, _authenticator.AppPermitida());
+            if (!tfa.tfa_ind || metodo != "MAIL")
             {
                 return AuthenticationUnavailable("La configuración de correo para 2FA ya no está disponible.");
             }

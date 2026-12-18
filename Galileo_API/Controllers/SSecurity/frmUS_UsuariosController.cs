@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Galileo.BusinessLogic;
+using Galileo.DataBaseTier;
 using Galileo.Models;
 using Galileo.Models.ERROR;
 using Galileo.Models.Security;
@@ -59,6 +60,31 @@ namespace Galileo.Controllers
             return UsuariosBL.UsuarioConsultar(nombreUsuario, codEmpresa, AdminView, DirGlobal);
         }
 
+
+        [HttpPost("Usuario2FaActualizar")]
+        [ValidateAntiForgeryToken]
+        public ActionResult<ErrorDto<UsuarioModel>> Usuario2FaActualizar(Usuario2FaRequest request)
+        {
+            var actor = User.FindFirst("UserName")?.Value ?? User.FindFirst(ClaimTypes.Name)?.Value;
+            if (string.IsNullOrWhiteSpace(actor) ||
+                !string.Equals(User.FindFirst("app")?.Value, AuthApplications.SSecurity, StringComparison.OrdinalIgnoreCase))
+                return Forbid();
+            if (request.UserId <= 0 || (request.TfaInd is null && request.TfaMetodo is null))
+                return BadRequest();
+            if (request.TfaMetodo is not null &&
+                !new[] { "MAIL", "APP" }.Contains(request.TfaMetodo.Trim(), StringComparer.OrdinalIgnoreCase))
+                return BadRequest(new { message = "El método de 2FA debe ser MAIL o APP." });
+            try
+            {
+                if (!new SeguridadPortalDb(_config).Sys_Portal_Admin_Valid(actor)) return Forbid();
+                return Ok(new FrmUsUsuariosDb(_config).Usuario2FaActualizar(request, actor.Trim()));
+            }
+            catch (Exception)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                    new { message = "No fue posible validar los permisos para actualizar el 2FA." });
+            }
+        }
 
         [HttpPost("UsuarioGuardarActualizar")]
         [ValidateAntiForgeryToken]
