@@ -580,6 +580,7 @@ public sealed class AuthController : ControllerBase
         {
             "mfaRequired" or "enrollmentEmailRequired" or "mfaLocked" or EstadoCambioContrasenaRequerido or AccountBlockedStatus => Ok(response),
             "accessDenied" => StatusCode(StatusCodes.Status403Forbidden, response),
+            "enrollmentCodePending" => StatusCode(StatusCodes.Status429TooManyRequests, response),
             AuthenticationUnavailableStatus => StatusCode(StatusCodes.Status503ServiceUnavailable, response),
             _ => Unauthorized(response),
         };

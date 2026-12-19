@@ -102,8 +102,8 @@ public sealed class AuthenticatorRepository
                 """, new { userId }, transaction);
             if (existing?.SecretEncrypted is not null)
                 throw new InvalidOperationException("La aplicación autenticadora ya está vinculada.");
-            if (existing?.LockedUntilUtc > DateTime.UtcNow)
-                throw new InvalidOperationException("La vinculación está temporalmente bloqueada.");
+            if (existing?.LockedUntilUtc is DateTime lockedUntil && lockedUntil > DateTime.UtcNow)
+                throw new AuthenticatorEnrollmentLockedException(lockedUntil);
 
             if (existing is null)
                 connection.Execute("""
@@ -235,6 +235,14 @@ public sealed class AuthenticatorRepository
             new { userId });
     }
 
+    public DateTime? GetEnrollmentLockedUntilUtc(int userId)
+    {
+        using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
+        return connection.QuerySingleOrDefault<DateTime?>(
+            "SELECT LockedUntilUtc FROM dbo.PGX_Authenticator WHERE UserID = @userId AND ConfirmedAtUtc IS NULL",
+            new { userId });
+    }
+
     private static DateTime? RegistrarIntentoFallido(SqlConnection connection, SqlTransaction transaction, int userId)
     {
         return connection.QuerySingle<DateTime?>("""
@@ -273,3 +281,8 @@ public sealed class AuthenticatorRepository
 
 public sealed record AuthenticatorVerification(bool Valid, DateTime? LockedUntilUtc, int? AttemptsRemaining);
 public sealed record AuthenticatorEnrollmentVerification(bool Valid, DateTime? LockedUntilUtc);
+
+public sealed class AuthenticatorEnrollmentLockedException(DateTime lockedUntilUtc) : Exception
+{
+    public DateTime LockedUntilUtc { get; } = lockedUntilUtc;
+}

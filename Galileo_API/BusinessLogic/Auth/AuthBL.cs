@@ -377,6 +377,8 @@ public sealed class AuthBL
         {
             if (!_authenticator.IsEnrolled(user.UserId))
             {
+                var enrollmentLockedUntil = _authenticator.GetEnrollmentLockedUntilUtc(user.UserId);
+                if (enrollmentLockedUntil > DateTime.UtcNow) return MfaLocked(enrollmentLockedUntil.Value);
                 return await CreateAppEnrollmentChallengeAsync(user, application, tfa);
             }
             var lockedUntil = _authenticator.GetLockedUntilUtc(user.UserId);
@@ -408,11 +410,12 @@ public sealed class AuthBL
         if (_configuration["AppSettings:EnviaEmail"] != "Y" || string.IsNullOrWhiteSpace(tfa.email))
             return AuthenticationUnavailable("No fue posible iniciar la vinculación. Contacte al administrador del portal.");
         var enrollment = _sessionStore.CreateChallenge(user, application, new[] { "APP" }, "appEnrollment");
-        var code = _enrollmentChallenges.Start(user.UserId, enrollment.Token, DateTime.UtcNow);
+        var start = _enrollmentChallenges.StartWithWait(user.UserId, enrollment.Token, DateTime.UtcNow);
+        var code = start.Code;
         if (code is null)
         {
             _sessionStore.TryConsumeChallenge(enrollment.Token, application, out _);
-            return AuthenticationUnavailable("Espere antes de solicitar otro código de vinculación.");
+            return new AuthResponseDto { Status = "enrollmentCodePending", Detail = "Espere antes de solicitar otro código de vinculación.", RetryAfterSeconds = start.RetryAfterSeconds };
         }
         var email = await _logonDb.TfaCodigoEmail_Enviar(
             new TfaDatosCorreo { email = tfa.email, codigo = code }, "SSecurity", vinculacion: true);
@@ -447,6 +450,11 @@ public sealed class AuthBL
                     AuthenticatorUri = provision.Uri };
             }
             finally { CryptographicOperations.ZeroMemory(secret); }
+        }
+        catch (AuthenticatorEnrollmentLockedException ex)
+        {
+            _enrollmentChallenges.RevokeGrant(challenge.User.UserId);
+            return MfaLocked(ex.LockedUntilUtc);
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException or CryptographicException)
         {

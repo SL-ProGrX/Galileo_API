@@ -1,47 +1,95 @@
 using System.Security.Cryptography;
 using System.Text;
+using Galileo.DataBaseTier.Auth;
 
 namespace Galileo.BusinessLogic.Auth;
 
 public sealed class AuthenticatorEmailChallenges
 {
+    public sealed class EmailStorage
+    {
+        public Dictionary<int, Challenge> Challenges { get; set; } = new();
+        public Dictionary<int, EnrollmentGrant> Grants { get; set; } = new();
+        public byte[] HashKey { get; set; } = RandomNumberGenerator.GetBytes(32);
+    }
+
+    public sealed record EnrollmentGrant(string SessionId, DateTime ExpiresUtc);
+    public sealed record Challenge(string SessionId, byte[] CodeHash, DateTime ExpiresUtc,
+        DateTime NextSendUtc, int Attempts, DateTime? LockedUntilUtc);
+    public sealed record StartResult(string? Code, int? RetryAfterSeconds);
+
     private readonly Lock sync = new();
-    private readonly Dictionary<int, Challenge> challenges = new();
-    private readonly Dictionary<int, (string SessionId, DateTime ExpiresUtc)> enrollmentGrants = new();
-    private readonly byte[] hashKey = RandomNumberGenerator.GetBytes(32);
+    private readonly EmailStorage memory = new();
+    private readonly SqlSharedAuthState<EmailStorage>? sql;
+
+    public AuthenticatorEmailChallenges() { }
+
+    public AuthenticatorEmailChallenges(IConfiguration configuration)
+    {
+        if (string.Equals(configuration["SharedAuth:Store"], "Sql", StringComparison.OrdinalIgnoreCase))
+            sql = new SqlSharedAuthState<EmailStorage>(configuration, "enrollment");
+        else if (!string.IsNullOrWhiteSpace(configuration["SharedAuth:Store"]) &&
+                 !string.Equals(configuration["SharedAuth:Store"], "Memory", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("SharedAuth:Store debe ser Memory o Sql.");
+    }
+
+    private T Execute<T>(Func<EmailStorage, T> operation)
+    {
+        if (sql is not null) return sql.Execute(operation);
+        lock (sync) return operation(memory);
+    }
 
     public string? Start(int userId, string sessionId, DateTime utcNow)
+        => StartWithWait(userId, sessionId, utcNow).Code;
+
+    public StartResult StartWithWait(int userId, string sessionId, DateTime utcNow)
     {
-        if (userId <= 0 || string.IsNullOrWhiteSpace(sessionId)) return null;
-        lock (sync)
+        if (userId <= 0 || string.IsNullOrWhiteSpace(sessionId)) return new StartResult(null, null);
+        return Execute(state =>
         {
+            var challenges = state.Challenges;
+            var enrollmentGrants = state.Grants;
+            var sessionHash = HashSession(sessionId);
+            foreach (var expired in enrollmentGrants.Where(x => x.Value.ExpiresUtc <= utcNow).Select(x => x.Key).ToArray())
+                enrollmentGrants.Remove(expired);
+            var availableAt = utcNow;
             if (enrollmentGrants.TryGetValue(userId, out var grant) && grant.ExpiresUtc > utcNow &&
-                !string.Equals(grant.SessionId, sessionId, StringComparison.Ordinal)) return null;
-            if (challenges.TryGetValue(userId, out var old) && old is not null &&
-                (old.LockedUntilUtc > utcNow || old.NextSendUtc > utcNow ||
-                 (old.ExpiresUtc > utcNow && !string.Equals(old.SessionId, sessionId, StringComparison.Ordinal)))) return null;
+                !string.Equals(grant.SessionId, sessionHash, StringComparison.Ordinal))
+                availableAt = grant.ExpiresUtc;
+            challenges.TryGetValue(userId, out var old);
+            if (old is not null)
+            {
+                if (old.LockedUntilUtc is DateTime lockedUntil && lockedUntil > availableAt) availableAt = lockedUntil;
+                if (old.NextSendUtc > availableAt) availableAt = old.NextSendUtc;
+                if (old.ExpiresUtc > availableAt && !string.Equals(old.SessionId, sessionHash, StringComparison.Ordinal))
+                    availableAt = old.ExpiresUtc;
+            }
+            if (availableAt > utcNow)
+                return new StartResult(null, (int)Math.Ceiling((availableAt - utcNow).TotalSeconds));
 
             var code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6");
-            challenges[userId] = new Challenge(sessionId, Hash(userId, sessionId, code),
+            challenges[userId] = new Challenge(sessionHash, Hash(state.HashKey, userId, sessionId, code),
                 utcNow.AddMinutes(5), utcNow.AddMinutes(2), old?.Attempts ?? 0, null);
-            return code;
-        }
+            return new StartResult(code, null);
+        });
     }
 
     public bool Verify(int userId, string sessionId, string code, DateTime utcNow)
     {
-        lock (sync)
+        return Execute(state =>
         {
+            var challenges = state.Challenges;
+            var enrollmentGrants = state.Grants;
             if (!challenges.TryGetValue(userId, out var challenge) || challenge.LockedUntilUtc > utcNow ||
-                challenge.ExpiresUtc <= utcNow || !string.Equals(challenge.SessionId, sessionId, StringComparison.Ordinal))
+                challenge.ExpiresUtc <= utcNow || !string.Equals(challenge.SessionId, HashSession(sessionId), StringComparison.Ordinal))
                 return false;
 
             var valid = code.Length == 6 && code.All(c => c is >= '0' and <= '9') &&
-                CryptographicOperations.FixedTimeEquals(challenge.CodeHash, Hash(userId, sessionId, code));
+                CryptographicOperations.FixedTimeEquals(challenge.CodeHash, Hash(state.HashKey, userId, sessionId, code));
             if (valid)
             {
                 challenges.Remove(userId);
-                enrollmentGrants[userId] = (sessionId, utcNow.AddMinutes(5));
+                enrollmentGrants[userId] = new EnrollmentGrant(HashSession(sessionId), utcNow.AddMinutes(5));
                 return true;
             }
 
@@ -52,35 +100,33 @@ public sealed class AuthenticatorEmailChallenges
                 LockedUntilUtc = attempts >= 5 ? utcNow.AddMinutes(15) : null,
             };
             return false;
-        }
+        });
     }
 
     public bool CanConfirm(int userId, string sessionId, DateTime utcNow)
     {
-        lock (sync)
-        {
-            return enrollmentGrants.TryGetValue(userId, out var grant) && grant.ExpiresUtc > utcNow &&
-                string.Equals(grant.SessionId, sessionId, StringComparison.Ordinal);
-        }
+        return Execute(state => state.Grants.TryGetValue(userId, out var grant) && grant.ExpiresUtc > utcNow &&
+            string.Equals(grant.SessionId, HashSession(sessionId), StringComparison.Ordinal));
     }
 
     public void RevokeGrant(int userId)
     {
-        lock (sync) enrollmentGrants.Remove(userId);
+        Execute(state => state.Grants.Remove(userId));
     }
 
     public void Clear(int userId)
     {
-        lock (sync)
+        Execute(state =>
         {
-            challenges.Remove(userId);
-            enrollmentGrants.Remove(userId);
-        }
+            state.Challenges.Remove(userId);
+            state.Grants.Remove(userId);
+            return true;
+        });
     }
 
-    private byte[] Hash(int userId, string sessionId, string code) =>
-        HMACSHA256.HashData(hashKey, Encoding.UTF8.GetBytes($"{userId}:{sessionId}:{code}"));
+    private static byte[] Hash(byte[] key, int userId, string sessionId, string code) =>
+        HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"{userId}:{sessionId}:{code}"));
 
-    private sealed record Challenge(string SessionId, byte[] CodeHash, DateTime ExpiresUtc,
-        DateTime NextSendUtc, int Attempts, DateTime? LockedUntilUtc);
+    private static string HashSession(string sessionId) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sessionId)));
 }

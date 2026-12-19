@@ -110,6 +110,12 @@ public sealed class AuthenticatorController : ControllerBase
             }
             finally { CryptographicOperations.ZeroMemory(secret); }
         }
+        catch (AuthenticatorEnrollmentLockedException)
+        {
+            challenges.RevokeGrant(userId);
+            return StatusCode(StatusCodes.Status429TooManyRequests,
+                new { message = "La vinculación está bloqueada temporalmente. Inténtelo de nuevo más tarde." });
+        }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException or CryptographicException)
         {
             challenges.RevokeGrant(userId);
