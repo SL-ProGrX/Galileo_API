@@ -1,0 +1,121 @@
+using Galileo.BusinessLogic.Auth;
+using Xunit;
+
+namespace Galileo_API.Tests;
+
+public class AuthenticatorEmailChallengesTests
+{
+    [Theory]
+    [InlineData("APP", false, "MAIL")]
+    [InlineData("APP", true, "APP")]
+    [InlineData("MAIL", false, "MAIL")]
+    public void DisabledAppUsesMailWithoutChangingOtherMethods(string method, bool enabled, string expected)
+    {
+        Assert.Equal(expected, MfaPolicy.MetodoConContingencia(method, enabled));
+    }
+
+    [Fact]
+    public void CodeIsBoundToSessionAndConsumedOnce()
+    {
+        var store = new AuthenticatorEmailChallenges();
+        var now = DateTime.UtcNow;
+        var code = store.Start(4, "session-1", now)!;
+        Assert.False(store.Verify(4, "session-2", code, now));
+        Assert.True(store.Verify(4, "session-1", code, now));
+        Assert.True(store.CanConfirm(4, "session-1", now));
+        Assert.False(store.CanConfirm(4, "session-2", now));
+        Assert.False(store.CanConfirm(4, "session-1", now.AddMinutes(6)));
+        Assert.False(store.Verify(4, "session-1", code, now));
+    }
+
+    [Fact]
+    public void OtherSessionCannotReplaceAnUnexpiredCode()
+    {
+        var store = new AuthenticatorEmailChallenges();
+        var now = DateTime.UtcNow;
+        var code = store.Start(4, "session-1", now)!;
+        Assert.Null(store.Start(4, "session-2", now.AddMinutes(3)));
+        Assert.True(store.Verify(4, "session-1", code, now.AddMinutes(3)));
+        Assert.NotNull(store.Start(4, "session-2", now.AddMinutes(9)));
+    }
+
+    [Fact]
+    public void WaitTimeReflectsActiveCodeAndDoesNotInvalidateIt()
+    {
+        var store = new AuthenticatorEmailChallenges();
+        var now = DateTime.UtcNow;
+        var code = store.Start(4, "session-1", now)!;
+        var result = store.StartWithWait(4, "session-2", now.AddMinutes(3));
+
+        Assert.Null(result.Code);
+        Assert.Equal(120, result.RetryAfterSeconds);
+        Assert.True(store.Verify(4, "session-1", code, now.AddMinutes(3)));
+        Assert.Equal(120, store.StartWithWait(4, "session-2", now.AddMinutes(6)).RetryAfterSeconds);
+        Assert.NotNull(store.StartWithWait(4, "session-2", now.AddMinutes(8)).Code);
+    }
+
+    [Fact]
+    public void WaitTimeAccountsForVerificationLock()
+    {
+        var store = new AuthenticatorEmailChallenges();
+        var now = DateTime.UtcNow;
+        var code = store.Start(4, "session-1", now)!;
+        var invalid = code == "000000" ? "000001" : "000000";
+        for (var i = 0; i < 5; i++) Assert.False(store.Verify(4, "session-1", invalid, now));
+
+        Assert.Equal(720, store.StartWithWait(4, "session-2", now.AddMinutes(3)).RetryAfterSeconds);
+        Assert.NotNull(store.StartWithWait(4, "session-2", now.AddMinutes(15)).Code);
+    }
+
+    [Fact]
+    public void OtherSessionCannotReplaceAnActiveEnrollmentGrant()
+    {
+        var store = new AuthenticatorEmailChallenges();
+        var now = DateTime.UtcNow;
+        var code = store.Start(4, "session-1", now)!;
+        Assert.True(store.Verify(4, "session-1", code, now));
+        Assert.Null(store.Start(4, "session-2", now.AddMinutes(3)));
+        Assert.True(store.CanConfirm(4, "session-1", now.AddMinutes(3)));
+        Assert.NotNull(store.Start(4, "session-2", now.AddMinutes(6)));
+    }
+
+    [Fact]
+    public void ExpiredAndRepeatedAttemptsAreRejected()
+    {
+        var store = new AuthenticatorEmailChallenges();
+        var now = DateTime.UtcNow;
+        var code = store.Start(4, "session-1", now)!;
+        Assert.Null(store.Start(4, "session-1", now));
+        var invalid = code == "000000" ? "000001" : "000000";
+        for (var i = 0; i < 5; i++) Assert.False(store.Verify(4, "session-1", invalid, now));
+        Assert.False(store.Verify(4, "session-1", code, now));
+        Assert.Null(store.Start(4, "session-1", now.AddMinutes(3)));
+        Assert.False(store.Verify(4, "session-1", code, now.AddMinutes(16)));
+    }
+    [Fact]
+    public void LoginStateRoundTripsWithoutLosingAttemptsOrMethods()
+    {
+        var state = new AuthSessionStore.ChallengeStorage();
+        state.Items["hash"] = new AuthSessionStore.ChallengeState(
+            "token", new Galileo.Models.Auth.AuthUserDto { UserId = 1, Usuario = "prueba" }, "ssecurity",
+            new[] { "APP" }, DateTime.UtcNow.AddMinutes(5), "appEnrollment") { Attempts = 2 };
+        var restored = System.Text.Json.JsonSerializer.Deserialize<AuthSessionStore.ChallengeStorage>(System.Text.Json.JsonSerializer.Serialize(state));
+        Assert.NotNull(restored);
+        Assert.Equal(2, restored.Items["hash"].Attempts);
+        Assert.Contains("APP", restored.Items["hash"].Methods);
+        Assert.Equal("prueba", restored.Items["hash"].User.Usuario);
+    }
+
+    [Fact]
+    public void EnrollmentStateRoundTripsWithKeyAndLock()
+    {
+        var state = new AuthenticatorEmailChallenges.EmailStorage();
+        var lockUntil = DateTime.UtcNow.AddMinutes(15);
+        state.Challenges[1] = new AuthenticatorEmailChallenges.Challenge(
+            "session", new byte[] { 1, 2 }, DateTime.UtcNow.AddMinutes(5), DateTime.UtcNow, 4, lockUntil);
+        var restored = System.Text.Json.JsonSerializer.Deserialize<AuthenticatorEmailChallenges.EmailStorage>(System.Text.Json.JsonSerializer.Serialize(state));
+        Assert.NotNull(restored);
+        Assert.Equal(state.HashKey, restored.HashKey);
+        Assert.Equal(lockUntil, restored.Challenges[1].LockedUntilUtc);
+    }
+}
