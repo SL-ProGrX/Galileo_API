@@ -52,18 +52,9 @@ public sealed class AuthenticatorEmailChallenges
             var sessionHash = HashSession(sessionId);
             foreach (var expired in enrollmentGrants.Where(x => x.Value.ExpiresUtc <= utcNow).Select(x => x.Key).ToArray())
                 enrollmentGrants.Remove(expired);
-            var availableAt = utcNow;
-            if (enrollmentGrants.TryGetValue(userId, out var grant) && grant.ExpiresUtc > utcNow &&
-                !string.Equals(grant.SessionId, sessionHash, StringComparison.Ordinal))
-                availableAt = grant.ExpiresUtc;
             challenges.TryGetValue(userId, out var old);
-            if (old is not null)
-            {
-                if (old.LockedUntilUtc is DateTime lockedUntil && lockedUntil > availableAt) availableAt = lockedUntil;
-                if (old.NextSendUtc > availableAt) availableAt = old.NextSendUtc;
-                if (old.ExpiresUtc > availableAt && !string.Equals(old.SessionId, sessionHash, StringComparison.Ordinal))
-                    availableAt = old.ExpiresUtc;
-            }
+            enrollmentGrants.TryGetValue(userId, out var grant);
+            var availableAt = GetAvailableAt(grant, old, sessionHash, utcNow);
             if (availableAt > utcNow)
                 return new StartResult(null, (int)Math.Ceiling((availableAt - utcNow).TotalSeconds));
 
@@ -72,6 +63,21 @@ public sealed class AuthenticatorEmailChallenges
                 utcNow.AddMinutes(5), utcNow.AddMinutes(2), old?.Attempts ?? 0, null);
             return new StartResult(code, null);
         });
+    }
+
+    private static DateTime GetAvailableAt(EnrollmentGrant? grant, Challenge? challenge, string sessionHash, DateTime utcNow)
+    {
+        var availableAt = utcNow;
+        if (grant is not null && grant.ExpiresUtc > availableAt &&
+            !string.Equals(grant.SessionId, sessionHash, StringComparison.Ordinal))
+            availableAt = grant.ExpiresUtc;
+        if (challenge is null) return availableAt;
+
+        if (challenge.LockedUntilUtc is DateTime lockedUntil && lockedUntil > availableAt) availableAt = lockedUntil;
+        if (challenge.NextSendUtc > availableAt) availableAt = challenge.NextSendUtc;
+        if (challenge.ExpiresUtc > availableAt && !string.Equals(challenge.SessionId, sessionHash, StringComparison.Ordinal))
+            availableAt = challenge.ExpiresUtc;
+        return availableAt;
     }
 
     public bool Verify(int userId, string sessionId, string code, DateTime utcNow)
