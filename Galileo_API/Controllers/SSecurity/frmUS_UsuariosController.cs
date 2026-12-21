@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
 using Galileo.BusinessLogic;
-using Galileo.DataBaseTier;
 using Galileo.Models;
 using Galileo.Models.ERROR;
 using Galileo.Models.Security;
@@ -76,8 +75,8 @@ namespace Galileo.Controllers
                 return BadRequest(new { message = "El método de 2FA debe ser MAIL o APP." });
             try
             {
-                if (!new SeguridadPortalDb(_config).Sys_Portal_Admin_Valid(actor)) return Forbid();
-                return Ok(new FrmUsUsuariosDb(_config).Usuario2FaActualizar(request, actor.Trim()));
+                if (!new SeguridadPortalBl(_config).EsAdminPortal(actor)) return Forbid();
+                return Ok(UsuariosBL.Usuario2FaActualizar(request, actor.Trim()));
             }
             catch (Exception)
             {

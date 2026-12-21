@@ -9,6 +9,11 @@ namespace Galileo.DataBaseTier.Auth;
 
 internal sealed class SqlSharedAuthState<T> where T : class, new()
 {
+    private sealed class SharedStateRow
+    {
+        public byte[]? Payload { get; set; }
+    }
+
     private readonly string? connectionString;
     private readonly string name;
     private readonly byte[] key;
@@ -32,9 +37,12 @@ internal sealed class SqlSharedAuthState<T> where T : class, new()
         using var connection = new SqlConnection(connectionString);
         connection.Open();
         using var transaction = connection.BeginTransaction(IsolationLevel.Serializable);
-        var payload = connection.QuerySingle<byte[]?>(
+        var row = connection.QuerySingleOrDefault<SharedStateRow>(
             "SELECT Payload FROM dbo.PGX_SharedAuthState WITH (UPDLOCK, HOLDLOCK) WHERE StateName = @name",
             new { name }, transaction);
+        if (row is null)
+            throw new InvalidOperationException($"Falta la fila '{name}' en dbo.PGX_SharedAuthState. Verifique la instalación de almacenamiento compartido.");
+        var payload = row.Payload;
         var state = payload is null ? new T() : Decrypt(payload);
         var result = operation(state);
         connection.Execute("UPDATE dbo.PGX_SharedAuthState SET Payload = @payload WHERE StateName = @name",

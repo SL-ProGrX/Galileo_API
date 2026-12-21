@@ -432,33 +432,40 @@ public sealed class AuthBL
     {
         var appError = ValidateAppAvailability();
         if (appError is not null) return appError;
-        if (request is null || string.IsNullOrWhiteSpace(request.ChallengeToken) ||
-            !_sessionStore.TryGetChallenge(request.ChallengeToken, AuthApplications.SSecurity, out var challenge) ||
-            challenge.Purpose != "appEnrollment") return new AuthResponseDto { Status = InvalidChallengeStatus };
-        if (!_enrollmentChallenges.Verify(challenge.User.UserId, challenge.Token, request.Codigo ?? "", DateTime.UtcNow))
-        {
-            _sessionStore.RegisterChallengeFailure(challenge.Token, AuthApplications.SSecurity);
-            return new AuthResponseDto { Status = InvalidCodeStatus };
-        }
         try
         {
-            var secret = _authenticator.BeginEnrollment(challenge.User.UserId);
+            if (request is null || string.IsNullOrWhiteSpace(request.ChallengeToken) ||
+                !_sessionStore.TryGetChallenge(request.ChallengeToken, AuthApplications.SSecurity, out var challenge) ||
+                challenge.Purpose != "appEnrollment") return new AuthResponseDto { Status = InvalidChallengeStatus };
+            if (!_enrollmentChallenges.Verify(challenge.User.UserId, challenge.Token, request.Codigo ?? "", DateTime.UtcNow))
+            {
+                _sessionStore.RegisterChallengeFailure(challenge.Token, AuthApplications.SSecurity);
+                return new AuthResponseDto { Status = InvalidCodeStatus };
+            }
             try
             {
-                var provision = TotpProvisioning.Create(secret, challenge.User.Usuario);
-                return new AuthResponseDto { Status = "enrollmentAppRequired", AuthenticatorSecret = provision.Secret,
-                    AuthenticatorUri = provision.Uri };
+                var secret = _authenticator.BeginEnrollment(challenge.User.UserId);
+                try
+                {
+                    var provision = TotpProvisioning.Create(secret, challenge.User.Usuario);
+                    return new AuthResponseDto { Status = "enrollmentAppRequired", AuthenticatorSecret = provision.Secret,
+                        AuthenticatorUri = provision.Uri };
+                }
+                finally { CryptographicOperations.ZeroMemory(secret); }
             }
-            finally { CryptographicOperations.ZeroMemory(secret); }
-        }
-        catch (AuthenticatorEnrollmentLockedException ex)
-        {
-            _enrollmentChallenges.RevokeGrant(challenge.User.UserId);
-            return MfaLocked(ex.LockedUntilUtc);
+            catch (AuthenticatorEnrollmentLockedException ex)
+            {
+                _enrollmentChallenges.RevokeGrant(challenge.User.UserId);
+                return MfaLocked(ex.LockedUntilUtc);
+            }
+            catch (Exception ex) when (ex is SqlException or InvalidOperationException or CryptographicException)
+            {
+                _enrollmentChallenges.RevokeGrant(challenge.User.UserId);
+                return AuthenticationUnavailable("No fue posible iniciar la vinculación.");
+            }
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException or CryptographicException)
         {
-            _enrollmentChallenges.RevokeGrant(challenge.User.UserId);
             return AuthenticationUnavailable("No fue posible iniciar la vinculación.");
         }
     }
@@ -467,13 +474,13 @@ public sealed class AuthBL
     {
         var appError = ValidateAppAvailability();
         if (appError is not null) return appError;
-        if (request is null || string.IsNullOrWhiteSpace(request.ChallengeToken) ||
-            !_sessionStore.TryGetChallenge(request.ChallengeToken, AuthApplications.SSecurity, out var challenge) ||
-            challenge.Purpose != "appEnrollment" ||
-            !_enrollmentChallenges.CanConfirm(challenge.User.UserId, challenge.Token, DateTime.UtcNow))
-            return new AuthResponseDto { Status = InvalidChallengeStatus };
         try
         {
+            if (request is null || string.IsNullOrWhiteSpace(request.ChallengeToken) ||
+                !_sessionStore.TryGetChallenge(request.ChallengeToken, AuthApplications.SSecurity, out var challenge) ||
+                challenge.Purpose != "appEnrollment" ||
+                !_enrollmentChallenges.CanConfirm(challenge.User.UserId, challenge.Token, DateTime.UtcNow))
+                return new AuthResponseDto { Status = InvalidChallengeStatus };
             var confirmation = _authenticator.ConfirmEnrollment(challenge.User.UserId, request.Codigo ?? "");
             if (confirmation.LockedUntilUtc is DateTime lockedUntil && lockedUntil > DateTime.UtcNow)
                 return MfaLocked(lockedUntil);

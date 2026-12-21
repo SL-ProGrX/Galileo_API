@@ -14,6 +14,11 @@ namespace Galileo.BusinessLogic
             SecurityDb = new SeguridadPortalDb(config);
         }
 
+        public bool EsAdminPortal(string usuario)
+        {
+            return SecurityDb.Sys_Portal_Admin_Valid(usuario);
+        }
+
         public AdminAccessDto sbAdmin_Rols_Load(string pUsuario, int EmpresaId)
         {
             AdminAccessDto accessPortal = new AdminAccessDto();

@@ -37,7 +37,7 @@ namespace Galileo.Controllers
                 return Forbid();
             try
             {
-                if (!new SeguridadPortalDb(_config).Sys_Portal_Admin_Valid(actor)) return Forbid();
+                if (!new SeguridadPortalBl(_config).EsAdminPortal(actor)) return Forbid();
             }
             catch (Microsoft.Data.SqlClient.SqlException)
             {
@@ -49,7 +49,7 @@ namespace Galileo.Controllers
             if (request.TFA_METODO is not null && !Metodo2FaValido(request.TFA_METODO))
                 return BadRequest(new { message = "El método global de 2FA debe ser MAIL o APP." });
             if (request.TFA_METODO is not null) request.TFA_METODO = request.TFA_METODO.Trim().ToUpperInvariant();
-            return Ok(new ParametrosDB(_config).Parametros2FaActualizar(request, actor.Trim()));
+            return Ok(new ParametrosBL(_config).Parametros2FaActualizar(request, actor.Trim()));
         }
 
 
