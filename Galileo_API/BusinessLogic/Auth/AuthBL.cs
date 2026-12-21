@@ -17,6 +17,8 @@ public sealed class AuthBL
     private const string AuthenticationUnavailableStatus = "authenticationUnavailable";
     private const string EstadoCambioContrasenaFallido = "passwordChangeFailed";
     private const string PolicyLookupFailureMessage = "No fue posible consultar las políticas de contraseña.";
+    private const string GalileoDisplayName = "Galileo";
+    private const string PasswordAndMfaMethod = "pwd,mfa";
 
     private readonly LogonDB _logonDb;
     private readonly AuthenticatorRepository _authenticator;
@@ -48,7 +50,7 @@ public sealed class AuthBL
         _enrollmentChallenges = enrollmentChallenges ?? new AuthenticatorEmailChallenges();
         _configuration = configuration;
         _jwtSettings = configuration.GetSection("Jwt").Get<JwtDto>() ?? new JwtDto();
-        _galileoAppName = configuration["AppSettings:GalileoAppName"] ?? "Galileo";
+        _galileoAppName = configuration["AppSettings:GalileoAppName"] ?? GalileoDisplayName;
     }
 
     public async Task<AuthResponseDto> LoginAsync(
@@ -395,7 +397,7 @@ public sealed class AuthBL
         var sent = await _logonDb.TFA_Codigo_EnviarMAIL(
             user.Usuario,
             tfa.email,
-            IsSSecurity(application) ? "SSecurity" : "Galileo");
+            IsSSecurity(application) ? "SSecurity" : GalileoDisplayName);
         if (sent.Code != 0)
         {
             return AuthenticationUnavailable(sent.Description);
@@ -418,7 +420,7 @@ public sealed class AuthBL
             return new AuthResponseDto { Status = "enrollmentCodePending", Detail = "Espere antes de solicitar otro código de vinculación.", RetryAfterSeconds = start.RetryAfterSeconds };
         }
         var email = await _logonDb.TfaCodigoEmail_Enviar(
-            new TfaDatosCorreo { email = tfa.email, codigo = code }, IsSSecurity(application) ? "SSecurity" : "Galileo", vinculacion: true);
+            new TfaDatosCorreo { email = tfa.email, codigo = code }, IsSSecurity(application) ? "SSecurity" : GalileoDisplayName, vinculacion: true);
         if (email.Code != 0)
         {
             _sessionStore.TryConsumeChallenge(enrollment.Token, application, out _);
@@ -493,8 +495,8 @@ public sealed class AuthBL
                 return new AuthResponseDto { Status = InvalidChallengeStatus };
             _enrollmentChallenges.RevokeGrant(challenge.User.UserId);
             return IsSSecurity(application)
-                ? CompleteSSecurityAuthentication(challenge.User, "pwd,mfa", clientInfo)
-                : CreateAuthenticatedResponse(challenge.User, application, "pwd,mfa", clientInfo);
+                ? CompleteSSecurityAuthentication(challenge.User, PasswordAndMfaMethod, clientInfo)
+                : CreateAuthenticatedResponse(challenge.User, application, PasswordAndMfaMethod, clientInfo);
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException or CryptographicException)
         {
@@ -563,8 +565,8 @@ public sealed class AuthBL
         try
         {
             return IsSSecurity(application)
-                ? CompleteSSecurityAuthentication(challenge.User, "pwd,mfa", clientInfo)
-                : CreateAuthenticatedResponse(challenge.User, application, "pwd,mfa", clientInfo);
+                ? CompleteSSecurityAuthentication(challenge.User, PasswordAndMfaMethod, clientInfo)
+                : CreateAuthenticatedResponse(challenge.User, application, PasswordAndMfaMethod, clientInfo);
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
@@ -676,7 +678,7 @@ public sealed class AuthBL
             var response = await _logonDb.TFA_Codigo_EnviarMAIL(
                 challenge.User.Usuario,
                 tfa.email,
-                IsSSecurity(application) ? "SSecurity" : "Galileo");
+                IsSSecurity(application) ? "SSecurity" : GalileoDisplayName);
             resendSucceeded = response.Code == 0;
             return response.Code == 0
                 ? new AuthResponseDto { Status = "mfaResent" }

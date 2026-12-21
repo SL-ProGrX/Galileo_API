@@ -272,7 +272,7 @@ namespace Galileo.DataBaseTier
             bool vinculacion = false)
         {
             var descripcion = vinculacion
-                ? "Se solicitó vincular una aplicación autenticadora en SSecurity. Ingresa este código en la pantalla de vinculación:"
+                ? $"Se solicitó vincular una aplicación autenticadora en {nombreAplicacion}. Ingresa este código en la pantalla de vinculación:"
                 : $"Se solicitó un código para completar el inicio de sesión en {nombreAplicacion}. Ingresa este código en la pantalla de verificación:";
             var aviso = vinculacion
                 ? "El código vence en cinco minutos. Si no solicitaste vincular una app, puedes ignorar este correo."
