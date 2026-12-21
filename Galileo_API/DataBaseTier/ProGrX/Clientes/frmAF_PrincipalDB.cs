@@ -18,6 +18,10 @@ namespace Galileo.DataBaseTier
         private const string OPERACION_REALIZADA_CORRECTAMENTE = "Operación realizada correctamente";
         private const string CAMPO_COD_INSTITUCION = "cod_institucion";
         private const int LARGO_DIMEX = 12;
+        private const string SqlVerificaPadron = @"
+            SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.AFI_PARAMETROS
+                                          WHERE COD_PARAMETRO = '06' AND VALOR = 'S')
+                             THEN 1 ELSE 0 END AS bit);";
         private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
 
         public FrmAFPrincipalDB(IConfiguration config)
@@ -98,6 +102,8 @@ namespace Galileo.DataBaseTier
                         Unidad = multi.Read<DropDownListaGenericaModel>().ToList()
                     };
                 }
+
+                catalogos.VerificaPadron = connection.ExecuteScalar<bool>(SqlVerificaPadron);
 
                 // Igual que V6 (Form_Load): solo estados de ingreso, agrupados y ordenados.
                 // El SP repite cada estado por cada movimiento en AFI_ESTADOS_CAMBIO.
@@ -977,9 +983,17 @@ namespace Galileo.DataBaseTier
         {
             var request = JsonConvert.DeserializeObject<AfPersonaDimexAddDto>(req) ?? new AfPersonaDimexAddDto();
             var dimex = $"{request.dimex}".Trim();
-            if (dimex.Length > 0 && (dimex.Length != LARGO_DIMEX || !dimex.All(char.IsAsciiDigit)))
+            var tipoDimex = DbHelper.WithConn(CreatePortalDb(), codEmpresa,
+                connection => AF_TipoId_Largo_Consultar(connection, TIPO_ID_DIMEX));
+            if (tipoDimex.Code != 0)
             {
-                return DbHelper.ErrorResponse($"El DIMEX debe tener {LARGO_DIMEX} números.");
+                return DbHelper.ErrorResponse(tipoDimex.Description ?? "No se pudo validar el largo del DIMEX.");
+            }
+
+            var largoDimex = tipoDimex.Result?.LargoDimex ?? LARGO_DIMEX;
+            if (dimex.Length > 0 && (dimex.Length != largoDimex || !dimex.All(char.IsAsciiDigit)))
+            {
+                return DbHelper.ErrorResponse($"El DIMEX debe tener {largoDimex} números.");
             }
 
             return ExecuteStoredProcedure(
