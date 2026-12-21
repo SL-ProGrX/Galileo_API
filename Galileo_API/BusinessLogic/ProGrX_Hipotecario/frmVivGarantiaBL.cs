@@ -645,7 +645,7 @@ namespace Galileo_API.BusinessLogic.ProGrX_Hipotecario
                 return "El bien asegurado debe ser Casa o Lote.";
             }
 
-            return datos.numero_plantas is < 1 or > 2 ? "Seleccione una o dos plantas." : null;
+            return null;
         }
 
         private static ErrorDto<FrmVivGarantiaGuardarResponse> ValidarGarantiaGuardar(
