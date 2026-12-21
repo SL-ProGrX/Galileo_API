@@ -311,10 +311,39 @@ namespace Galileo_API.DataBaseTier.ProGrX_Contabilidad
                 param.Add("@Dc_Cta_Gst", request.DcCuentaGasto);
                 param.Add("@Usuario", request.Usuario);
 
-                conn.Execute("spCntX_Cuenta_Detalle_Guardar", param, commandType: CommandType.StoredProcedure);
+                GuardarCuentaDetalle(conn, param, request);
                 RegistrarBitacora(codEmpresa, request.Usuario, $"Cuentas Info Adicional: {request.Cuenta}", MovimientoRegistraWeb);
                 return true;
             });
+        }
+
+        /// <summary>
+        /// Ejecuta el guardado del detalle. Los datos de presupuesto se envían por posición, igual que en VB6,
+        /// y solo cuando la consulta del detalle los devolvió.
+        /// </summary>
+        /// <param name="conn">Conexión de la empresa.</param>
+        /// <param name="param">Parámetros base del procedimiento.</param>
+        /// <param name="request">Datos requeridos por la operación.</param>
+        private static void GuardarCuentaDetalle(IDbConnection conn, DynamicParameters param, CntXCatalogoCuentaDetalleGuardarRequest request)
+        {
+            if (request.PresProyectaIndica is null)
+            {
+                conn.Execute("spCntX_Cuenta_Detalle_Guardar", param, commandType: CommandType.StoredProcedure);
+                return;
+            }
+
+            const string sqlGuardarConPresupuesto = @"
+                exec spCntX_Cuenta_Detalle_Guardar
+                    @Contabilidad, @Cuenta, @Desc_Alter,
+                    @Ex_Ind, @Ex_Unidad, @Ex_Centro,
+                    @Pr_Ind, @Pr_Unidad, @Pr_Centro, @Pr_Total,
+                    @Dc_Ind, @Dc_Unidad, @Dc_Centro, @Dc_Cta_Ing, @Dc_Cta_Gst,
+                    @Usuario, @Pres_Ind, @Pres_Tipo, @Pres_Valor";
+
+            param.Add("@Pres_Ind", request.PresProyectaIndica.Value ? 1 : 0);
+            param.Add("@Pres_Tipo", request.PresTipoIncremento);
+            param.Add("@Pres_Valor", request.PresValorIncremento.GetValueOrDefault());
+            conn.Execute(sqlGuardarConPresupuesto, param);
         }
 
         /// <summary>

@@ -55,6 +55,27 @@ namespace Galileo_API.Controllers.ProGrX_Pasivos
         }
 
         [Authorize]
+        [HttpGet("CR_APA_Reportes_AuxiliarDetallado_Obtener")]
+        public ErrorDto<List<CrApaReportesAuxiliarDetalle>> CR_APA_Reportes_AuxiliarDetallado_Obtener(int codEmpresa, DateTime fechaCorte)
+        {
+            return _bl.CR_APA_Reportes_AuxiliarDetallado_Obtener(codEmpresa, fechaCorte);
+        }
+
+        [Authorize]
+        [HttpPost("CR_APA_Reportes_ProyeccionFlujos_Generar")]
+        public ErrorDto<List<CrApaReportesProyeccion>> CR_APA_Reportes_ProyeccionFlujos_Generar(int codEmpresa, DateTime fechaCorte)
+        {
+            return _bl.CR_APA_Reportes_ProyeccionFlujos_Generar(codEmpresa, fechaCorte);
+        }
+
+        [Authorize]
+        [HttpGet("CR_APA_Reportes_ResumenLinea_Obtener")]
+        public ErrorDto<List<CrApaReportesResumenLinea>> CR_APA_Reportes_ResumenLinea_Obtener(int codEmpresa, DateTime fechaCorte)
+        {
+            return _bl.CR_APA_Reportes_ResumenLinea_Obtener(codEmpresa, fechaCorte);
+        }
+
+        [Authorize]
         [HttpGet("CR_APA_Reportes_AuxiliarCorte_Existe")]
         public ErrorDto<int> CR_APA_Reportes_AuxiliarCorte_Existe(int codEmpresa, DateTime fechaCorte)
         {

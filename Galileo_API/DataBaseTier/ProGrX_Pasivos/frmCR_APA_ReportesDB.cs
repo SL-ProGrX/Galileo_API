@@ -149,6 +149,63 @@ namespace Galileo_API.DataBaseTier.ProGrX_Pasivos
         }
 
         /// <summary>
+        /// Obtiene el auxiliar detallado de operaciones APA a una fecha de corte usando SP.
+        /// </summary>
+        /// <param name="codEmpresa"></param>
+        /// <param name="fechaCorte"></param>
+        /// <returns></returns>
+        public ErrorDto<List<CrApaReportesAuxiliarDetalle>> CR_APA_Reportes_AuxiliarDetallado_Obtener(int codEmpresa, DateTime fechaCorte)
+        {
+            return DbHelper.ExecuteListQuery<CrApaReportesAuxiliarDetalle>(
+                _portalDb,
+                codEmpresa,
+                "exec spCrd_APA_Auxiliar_Detallado @Fecha",
+                new { Fecha = FinDelDia(fechaCorte) });
+        }
+
+        /// <summary>
+        /// Regenera y obtiene la proyección de flujos a 12 periodos desde la fecha de corte.
+        /// El SP borra la proyección anterior antes de generar la nueva.
+        /// </summary>
+        /// <param name="codEmpresa"></param>
+        /// <param name="fechaCorte"></param>
+        /// <returns></returns>
+        public ErrorDto<List<CrApaReportesProyeccion>> CR_APA_Reportes_ProyeccionFlujos_Generar(int codEmpresa, DateTime fechaCorte)
+        {
+            return DbHelper.ExecuteListQuery<CrApaReportesProyeccion>(
+                _portalDb,
+                codEmpresa,
+                "exec spCrd_APA_Auxiliar_Proyeccion 12, @Fecha, 1",
+                new { Fecha = fechaCorte.Date });
+        }
+
+        /// <summary>
+        /// Obtiene el resumen por línea de crédito a una fecha de corte usando SP.
+        /// El SP devuelve dos columnas "Descripcion" (acreedor y línea), por eso se separan al leer.
+        /// </summary>
+        /// <param name="codEmpresa"></param>
+        /// <param name="fechaCorte"></param>
+        /// <returns></returns>
+        public ErrorDto<List<CrApaReportesResumenLinea>> CR_APA_Reportes_ResumenLinea_Obtener(int codEmpresa, DateTime fechaCorte)
+        {
+            using var conn = DbHelper.OpenConnection(_portalDb, codEmpresa);
+
+            try
+            {
+                var lista = conn.Query<CrApaReportesResumenLinea, CrApaReportesResumenLinea, CrApaReportesResumenLinea>(
+                    "exec spCrd_APA_Auxiliar_Resumen @Fecha",
+                    UnirResumenLinea,
+                    new { Fecha = FinDelDia(fechaCorte) },
+                    splitOn: "COD_LINEA").ToList();
+                return DbHelper.CreateOkResponse(lista);
+            }
+            catch (DbException ex)
+            {
+                return DbHelper.CreateErrorResponse<List<CrApaReportesResumenLinea>>(ex.Message, -1, []);
+            }
+        }
+
+        /// <summary>
         /// Valida si existe corte auxiliar para la fecha indicada.
         /// Compara contra la fecha con hora 23:59:00.
         /// </summary>
@@ -157,8 +214,6 @@ namespace Galileo_API.DataBaseTier.ProGrX_Pasivos
         /// <returns></returns>
         public ErrorDto<int> CR_APA_Reportes_AuxiliarCorte_Existe(int codEmpresa, DateTime fechaCorte)
         {
-            var fechaFinDia = fechaCorte.Date.AddHours(23).AddMinutes(59);
-
             const string sql = @"
                 SELECT COUNT(*)
                 FROM CRD_APA_ACREEDORES
@@ -169,7 +224,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Pasivos
                 codEmpresa,
                 sql,
                 0,
-                new { FechaCorte = fechaFinDia });
+                new { FechaCorte = FinDelDia(fechaCorte) });
         }
 
         /// <summary>
@@ -185,6 +240,24 @@ namespace Galileo_API.DataBaseTier.ProGrX_Pasivos
                 codEmpresa,
                 "exec spAPA_AuxiliarCorte @Fecha",
                 new { Fecha = fechaCorte });
+        }
+
+        private static CrApaReportesResumenLinea UnirResumenLinea(
+            CrApaReportesResumenLinea acreedor,
+            CrApaReportesResumenLinea linea)
+        {
+            acreedor.Cod_Linea = linea.Cod_Linea;
+            acreedor.Codigo = linea.Codigo;
+            acreedor.Linea_Descripcion = linea.Descripcion;
+            acreedor.Monto = linea.Monto;
+            acreedor.Saldo = linea.Saldo;
+            acreedor.Disponible = linea.Disponible;
+            return acreedor;
+        }
+
+        private static DateTime FinDelDia(DateTime fecha)
+        {
+            return fecha.Date.AddHours(23).AddMinutes(59);
         }
     }
 }
