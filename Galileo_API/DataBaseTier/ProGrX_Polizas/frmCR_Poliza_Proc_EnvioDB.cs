@@ -362,7 +362,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             Col("Nombre_Completo", GridConstants.Titles.NombreCompleto, 4000),
 
             CrdCodigo(GridConstants.Titles.CodLineaCredito),
-            Col(CampoPolOperacion, "Pol Operación", 2000, GridConstants.Align.Center),
+            Col(CampoPolOperacion, "# Operación", 2000, GridConstants.Align.Center),
             CrdMonto(),
             CrdSaldo(),
                 }
