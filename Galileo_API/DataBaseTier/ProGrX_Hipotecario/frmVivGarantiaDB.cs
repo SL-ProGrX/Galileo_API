@@ -1009,7 +1009,7 @@ WHERE IdGarantia = @id_garantia
                 datos.anio_construccion,
                 bien_asegurado = TextoONulo(datos.bien_asegurado),
                 datos.casa_esquinera,
-                datos.numero_plantas,
+                numero_plantas = TextoONulo(datos.numero_plantas),
                 material_construccion = TextoONulo(datos.material_construccion),
                 naturaleza = datos.naturaleza?.Trim(),
                 lindero_norte = datos.lindero_norte?.Trim(),
