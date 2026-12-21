@@ -202,23 +202,29 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     return result;
                 }
 
-                if (!OficinaActiva(connection, request.cod_oficina))
-                {
-                    result.Code = -1;
-                    result.Description = MensajeOficinaInvalida;
-                    return result;
-                }
-
                 int? idPromotor = int.TryParse(request.id_promotor, out var valorPromotor) ? valorPromotor : null;
                 const string sql = "EXEC spCrdPreaAsignaOficina @Expediente, @Oficina, @IdPromotor";
-                connection.Execute(sql, new
+                var fila = connection.QueryFirstOrDefault(sql, new
                 {
                     Expediente = codPreanalisis,
                     Oficina = (request.cod_oficina ?? string.Empty).Trim(),
                     IdPromotor = idPromotor
-                });
+                }) as IDictionary<string, object>;
 
-                result.Result = "Se ha actualizado la Oficina y el Ejecutivo del expediente correctamente.";
+                var respuesta = fila is null
+                    ? new Dictionary<string, object>()
+                    : new Dictionary<string, object>(fila, StringComparer.OrdinalIgnoreCase);
+                var mensaje = GetString(respuesta, "Mensaje");
+                if (respuesta.ContainsKey("Pass") && GetInt(respuesta, "Pass") != 1)
+                {
+                    result.Code = -1;
+                    result.Description = mensaje.Length > 0 ? mensaje : "No se pudo cambiar la oficina y el ejecutivo.";
+                    return result;
+                }
+
+                result.Result = mensaje.Length > 0
+                    ? mensaje
+                    : "Se ha actualizado la Oficina y el Ejecutivo del expediente correctamente.";
             }
             catch (PreaSalariosValidacionException ex)
             {
