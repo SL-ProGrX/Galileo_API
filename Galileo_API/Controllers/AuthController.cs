@@ -193,27 +193,30 @@ public sealed class AuthController : ControllerBase
 
     [AllowAnonymous]
     [ValidateAntiForgeryToken]
-    [HttpPost("SSecurity/Authenticator/Begin")]
-    public ActionResult<AuthResponseDto> BeginAuthenticator([FromBody] MfaVerifyRequest request)
+    [HttpPost("{application}/Authenticator/Begin")]
+    public ActionResult<AuthResponseDto> BeginAuthenticator([FromRoute] string application, [FromBody] MfaVerifyRequest request)
     {
+        if (!IsSupportedApplication(application)) return BadRequest(new { status = InvalidApplicationStatus });
         Response.Headers.CacheControl = "no-store";
         Response.Headers.Pragma = "no-cache";
-        return Ok(_auth.BeginAppEnrollment(request));
+        return Ok(_auth.BeginAppEnrollment(request, application));
     }
 
     [AllowAnonymous]
     [ValidateAntiForgeryToken]
-    [HttpPost("SSecurity/Authenticator/Confirm")]
+    [HttpPost("{application}/Authenticator/Confirm")]
     public ActionResult<AuthResponseDto> ConfirmAuthenticator(
+        [FromRoute] string application,
         [FromBody] MfaVerifyRequest request,
         [FromHeader(Name = "User-Agent")] string? userAgent,
         [FromHeader(Name = "X-Client-Platform")] string? clientPlatform)
     {
-        var response = _auth.ConfirmAppEnrollment(request, GetSessionClientInfo(userAgent, clientPlatform));
+        if (!IsSupportedApplication(application)) return BadRequest(new { status = InvalidApplicationStatus });
+        var response = _auth.ConfirmAppEnrollment(request, application, GetSessionClientInfo(userAgent, clientPlatform));
         if (response.Status == "authenticated")
         {
-            RevokePreviousBrowserSession(AuthApplications.SSecurity);
-            SetRefreshCookie(AuthApplications.SSecurity, response.RefreshToken);
+            RevokePreviousBrowserSession(application);
+            SetRefreshCookie(application, response.RefreshToken);
         }
         return Ok(response);
     }

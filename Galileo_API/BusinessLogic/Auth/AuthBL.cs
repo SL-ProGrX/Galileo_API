@@ -373,7 +373,7 @@ public sealed class AuthBL
         var method = string.IsNullOrWhiteSpace(tfa.tfa_metodo) ? "UNKNOWN" : tfa.tfa_metodo.Trim().ToUpperInvariant();
         if (method == "APP")
             method = MfaPolicy.MetodoConContingencia(method, _authenticator.AppPermitida());
-        if (method == "APP" && IsSSecurity(application))
+        if (method == "APP")
         {
             if (!_authenticator.IsEnrolled(user.UserId))
             {
@@ -418,7 +418,7 @@ public sealed class AuthBL
             return new AuthResponseDto { Status = "enrollmentCodePending", Detail = "Espere antes de solicitar otro código de vinculación.", RetryAfterSeconds = start.RetryAfterSeconds };
         }
         var email = await _logonDb.TfaCodigoEmail_Enviar(
-            new TfaDatosCorreo { email = tfa.email, codigo = code }, "SSecurity", vinculacion: true);
+            new TfaDatosCorreo { email = tfa.email, codigo = code }, IsSSecurity(application) ? "SSecurity" : "Galileo", vinculacion: true);
         if (email.Code != 0)
         {
             _sessionStore.TryConsumeChallenge(enrollment.Token, application, out _);
@@ -428,18 +428,18 @@ public sealed class AuthBL
             ChallengeExpiresAtUtc = enrollment.ExpiresAtUtc };
     }
 
-    public AuthResponseDto BeginAppEnrollment(MfaVerifyRequest request)
+    public AuthResponseDto BeginAppEnrollment(MfaVerifyRequest request, string application)
     {
         var appError = ValidateAppAvailability();
         if (appError is not null) return appError;
         try
         {
-            if (request is null || string.IsNullOrWhiteSpace(request.ChallengeToken) ||
-                !_sessionStore.TryGetChallenge(request.ChallengeToken, AuthApplications.SSecurity, out var challenge) ||
+            if (!IsSupportedApplication(application) || request is null || string.IsNullOrWhiteSpace(request.ChallengeToken) ||
+                !_sessionStore.TryGetChallenge(request.ChallengeToken, application, out var challenge) ||
                 challenge.Purpose != "appEnrollment") return new AuthResponseDto { Status = InvalidChallengeStatus };
             if (!_enrollmentChallenges.Verify(challenge.User.UserId, challenge.Token, request.Codigo ?? "", DateTime.UtcNow))
             {
-                _sessionStore.RegisterChallengeFailure(challenge.Token, AuthApplications.SSecurity);
+                _sessionStore.RegisterChallengeFailure(challenge.Token, application);
                 return new AuthResponseDto { Status = InvalidCodeStatus };
             }
             try
@@ -470,14 +470,14 @@ public sealed class AuthBL
         }
     }
 
-    public AuthResponseDto ConfirmAppEnrollment(MfaVerifyRequest request, AuthSessionClientInfo? clientInfo)
+    public AuthResponseDto ConfirmAppEnrollment(MfaVerifyRequest request, string application, AuthSessionClientInfo? clientInfo)
     {
         var appError = ValidateAppAvailability();
         if (appError is not null) return appError;
         try
         {
-            if (request is null || string.IsNullOrWhiteSpace(request.ChallengeToken) ||
-                !_sessionStore.TryGetChallenge(request.ChallengeToken, AuthApplications.SSecurity, out var challenge) ||
+            if (!IsSupportedApplication(application) || request is null || string.IsNullOrWhiteSpace(request.ChallengeToken) ||
+                !_sessionStore.TryGetChallenge(request.ChallengeToken, application, out var challenge) ||
                 challenge.Purpose != "appEnrollment" ||
                 !_enrollmentChallenges.CanConfirm(challenge.User.UserId, challenge.Token, DateTime.UtcNow))
                 return new AuthResponseDto { Status = InvalidChallengeStatus };
@@ -486,13 +486,15 @@ public sealed class AuthBL
                 return MfaLocked(lockedUntil);
             if (!confirmation.Valid)
             {
-                _sessionStore.RegisterChallengeFailure(challenge.Token, AuthApplications.SSecurity);
+                _sessionStore.RegisterChallengeFailure(challenge.Token, application);
                 return new AuthResponseDto { Status = InvalidCodeStatus };
             }
-            if (!_sessionStore.TryConsumeChallenge(challenge.Token, AuthApplications.SSecurity, out _))
+            if (!_sessionStore.TryConsumeChallenge(challenge.Token, application, out _))
                 return new AuthResponseDto { Status = InvalidChallengeStatus };
             _enrollmentChallenges.RevokeGrant(challenge.User.UserId);
-            return CompleteSSecurityAuthentication(challenge.User, "pwd,mfa", clientInfo);
+            return IsSSecurity(application)
+                ? CompleteSSecurityAuthentication(challenge.User, "pwd,mfa", clientInfo)
+                : CreateAuthenticatedResponse(challenge.User, application, "pwd,mfa", clientInfo);
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException or CryptographicException)
         {
@@ -593,8 +595,6 @@ public sealed class AuthBL
         string application,
         AuthSessionStore.ChallengeState challenge)
     {
-        if (!IsSSecurity(application))
-            return AuthenticationUnavailable("La autenticación por aplicación no está disponible. Contacte al administrador del portal.");
         try
         {
             if (!_authenticator.AppPermitida())
