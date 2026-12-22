@@ -1,4 +1,6 @@
-﻿namespace Galileo_API.Models.ProGrX
+﻿using System.Text.Json.Serialization;
+
+namespace Galileo_API.Models.ProGrX
 {
     public class FrmAhPlanillaDirectaCargadoDto
     {
@@ -42,6 +44,36 @@
         public string tipo_aporte { get; set; } = string.Empty;
         public string num_doc { get; set; } = string.Empty;
         public string registro_usuario { get; set; } = string.Empty;
+        /// <summary>El usuario aceptó aplicar aunque ya existan planillas del mismo período y tipo.</summary>
+        public bool? confirmar_coincidencias { get; set; }
+    }
+
+    public class FrmAhPlanillaDirectaDuplicadosDto
+    {
+        public bool bloqueado { get; set; }
+        public bool requiere_confirmacion { get; set; }
+        public string mensaje { get; set; } = string.Empty;
+        /// <summary>Documentos ya aplicados que se informan en el mensaje.</summary>
+        [JsonIgnore]
+        public List<string> documentos { get; set; } = new();
+        /// <summary>Personas de la carga que ya tienen el mismo monto aplicado.</summary>
+        public List<FrmAhPlanillaDirectaCoincidenciaDto> coincidencias { get; set; } = new();
+    }
+
+    public class FrmAhPlanillaDirectaCoincidenciaDto
+    {
+        public string cedula { get; set; } = string.Empty;
+        public string documento { get; set; } = string.Empty;
+    }
+
+    /// <summary>Planilla ya aplicada que se compara contra la carga actual.</summary>
+    public class FrmAhPlanillaDirectaAplicadaDto
+    {
+        public string documento { get; set; } = string.Empty;
+        public string periodo { get; set; } = string.Empty;
+        public bool mismo_monto { get; set; }
+        public int personas { get; set; }
+        public int coincidentes { get; set; }
     }
 
     public class FrmAhPlanillaDirectaProcesarResponse

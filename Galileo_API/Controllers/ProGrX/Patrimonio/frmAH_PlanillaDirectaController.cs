@@ -63,6 +63,15 @@ namespace Galileo_API.Controllers.ProGrX.Patrimonio
         }
 
         [ValidateAntiForgeryToken]
+        [HttpPost("Ah_PlanillaDirecta_Duplicados_Validar")]
+        public ActionResult<ErrorDto<FrmAhPlanillaDirectaDuplicadosDto>> Ah_PlanillaDirecta_Duplicados_Validar(
+            [FromQuery] int codEmpresa,
+            [FromBody] FrmAhPlanillaDirectaProcesarRequest request)
+        {
+            return _bl.Ah_PlanillaDirecta_Duplicados_Validar(codEmpresa, request);
+        }
+
+        [ValidateAntiForgeryToken]
         [HttpPost("Ah_PlanillaDirecta_Procesar")]
         public ActionResult<ErrorDto<FrmAhPlanillaDirectaProcesarResponse>> Ah_PlanillaDirecta_Procesar(
             [FromQuery] int codEmpresa,
