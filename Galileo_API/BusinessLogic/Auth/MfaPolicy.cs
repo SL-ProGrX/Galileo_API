@@ -5,6 +5,12 @@ namespace Galileo.BusinessLogic.Auth;
 
 public static class MfaPolicy
 {
+    public static bool EsMetodoValido(string? metodo)
+    {
+        return string.Equals(metodo?.Trim(), "MAIL", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(metodo?.Trim(), "APP", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool CanEditIndividual(bool isPortalAdmin, bool globalEnabled)
     {
         return isPortalAdmin && !globalEnabled;

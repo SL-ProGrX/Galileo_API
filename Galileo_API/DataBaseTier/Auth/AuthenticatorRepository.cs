@@ -126,7 +126,7 @@ public sealed class AuthenticatorRepository
         }
     }
 
-    public AuthenticatorEnrollmentVerification ConfirmEnrollment(int userId, string code)
+    public AuthenticatorEnrollmentVerification ConfirmEnrollment(int userId, string code, Func<bool>? consumeChallenge = null)
     {
         var protector = CreateProtector();
         using var connection = new SqlConnection(configuration.GetConnectionString(DefaultConnectionName));
@@ -157,6 +157,8 @@ public sealed class AuthenticatorRepository
         DateTime? lockedUntil = null;
         if (step.HasValue)
         {
+            if (consumeChallenge is not null && !consumeChallenge())
+                return new(false, null, true);
             connection.Execute("""
                 UPDATE dbo.PGX_Authenticator SET SecretEncrypted = PendingSecretEncrypted,
                     PendingSecretEncrypted = NULL, PendingExpiresUtc = NULL, ConfirmedAtUtc = SYSUTCDATETIME(),
@@ -280,7 +282,7 @@ public sealed class AuthenticatorRepository
 }
 
 public sealed record AuthenticatorVerification(bool Valid, DateTime? LockedUntilUtc, int? AttemptsRemaining);
-public sealed record AuthenticatorEnrollmentVerification(bool Valid, DateTime? LockedUntilUtc);
+public sealed record AuthenticatorEnrollmentVerification(bool Valid, DateTime? LockedUntilUtc, bool InvalidChallenge = false);
 
 public sealed class AuthenticatorEnrollmentLockedException(DateTime lockedUntilUtc) : Exception
 {

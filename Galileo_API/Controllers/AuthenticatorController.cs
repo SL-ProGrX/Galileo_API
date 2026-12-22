@@ -76,10 +76,13 @@ public sealed class AuthenticatorController : ControllerBase
             if (repository.IsEnrolled(userId)) return Conflict(new { message = "La app ya está vinculada." });
             var email = await repository.ObtenerCorreoAsync(userId, username);
             if (string.IsNullOrWhiteSpace(email)) return BadRequest(new { message = "No hay un correo registrado para el usuario." });
-            var code = challenges.Start(userId, sessionId, DateTime.UtcNow);
+            var start = challenges.StartWithWait(userId, sessionId, DateTime.UtcNow);
+            var code = start.Code;
             if (code is null) return StatusCode(429, new { message = "Espere antes de solicitar otro código." });
             var sent = await new LogonDB(configuration).TfaCodigoEmail_Enviar(
                 new TfaDatosCorreo { email = email, codigo = code }, "SSecurity", vinculacion: true);
+            if (sent.Code != 0 && start.ExpiresUtc is DateTime expiresUtc)
+                challenges.ReleaseFailedSend(userId, sessionId, code, expiresUtc, DateTime.UtcNow);
             return sent.Code == 0 ? NoContent() : StatusCode(503, new { message = "No fue posible enviar el código." });
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)

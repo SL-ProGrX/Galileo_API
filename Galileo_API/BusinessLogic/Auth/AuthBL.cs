@@ -32,12 +32,14 @@ public sealed class AuthBL
     private readonly IConfiguration _configuration;
     private readonly JwtDto _jwtSettings;
     private readonly string _galileoAppName;
+    private readonly ILogger<AuthBL>? _logger;
 
     public AuthBL(
         IConfiguration configuration,
         AccessTokenService accessTokenService,
         AuthSessionStore sessionStore,
-        AuthenticatorEmailChallenges? enrollmentChallenges = null)
+        AuthenticatorEmailChallenges? enrollmentChallenges = null,
+        ILogger<AuthBL>? logger = null)
     {
         _logonDb = new LogonDB(configuration);
         _authenticator = new AuthenticatorRepository(configuration);
@@ -49,6 +51,7 @@ public sealed class AuthBL
         _sessionStore = sessionStore;
         _enrollmentChallenges = enrollmentChallenges ?? new AuthenticatorEmailChallenges();
         _configuration = configuration;
+        _logger = logger;
         _jwtSettings = configuration.GetSection("Jwt").Get<JwtDto>() ?? new JwtDto();
         _galileoAppName = configuration["AppSettings:GalileoAppName"] ?? GalileoDisplayName;
     }
@@ -423,6 +426,8 @@ public sealed class AuthBL
             new TfaDatosCorreo { email = tfa.email, codigo = code }, IsSSecurity(application) ? "SSecurity" : GalileoDisplayName, vinculacion: true);
         if (email.Code != 0)
         {
+            if (start.ExpiresUtc is DateTime expiresUtc)
+                _enrollmentChallenges.ReleaseFailedSend(user.UserId, enrollment.Token, code, expiresUtc, DateTime.UtcNow);
             _sessionStore.TryConsumeChallenge(enrollment.Token, application, out _);
             return AuthenticationUnavailable("No fue posible enviar el código de vinculación.");
         }
@@ -483,7 +488,10 @@ public sealed class AuthBL
                 challenge.Purpose != "appEnrollment" ||
                 !_enrollmentChallenges.CanConfirm(challenge.User.UserId, challenge.Token, DateTime.UtcNow))
                 return new AuthResponseDto { Status = InvalidChallengeStatus };
-            var confirmation = _authenticator.ConfirmEnrollment(challenge.User.UserId, request.Codigo ?? "");
+            var confirmation = _authenticator.ConfirmEnrollment(challenge.User.UserId, request.Codigo ?? "",
+                () => _sessionStore.TryConsumeChallenge(challenge.Token, application, out _));
+            if (confirmation.InvalidChallenge)
+                return new AuthResponseDto { Status = InvalidChallengeStatus };
             if (confirmation.LockedUntilUtc is DateTime lockedUntil && lockedUntil > DateTime.UtcNow)
                 return MfaLocked(lockedUntil);
             if (!confirmation.Valid)
@@ -491,8 +499,6 @@ public sealed class AuthBL
                 _sessionStore.RegisterChallengeFailure(challenge.Token, application);
                 return new AuthResponseDto { Status = InvalidCodeStatus };
             }
-            if (!_sessionStore.TryConsumeChallenge(challenge.Token, application, out _))
-                return new AuthResponseDto { Status = InvalidChallengeStatus };
             _enrollmentChallenges.RevokeGrant(challenge.User.UserId);
             return IsSSecurity(application)
                 ? CompleteSSecurityAuthentication(challenge.User, PasswordAndMfaMethod, clientInfo)
@@ -570,7 +576,8 @@ public sealed class AuthBL
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
-            return AuthenticationUnavailable(ex.Message);
+            _logger?.LogError(ex, "No fue posible completar la autenticación después de verificar el segundo factor.");
+            return AuthenticationUnavailable("No fue posible completar la autenticación. Inténtelo nuevamente.");
         }
     }
 

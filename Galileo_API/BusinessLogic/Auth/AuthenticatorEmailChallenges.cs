@@ -16,7 +16,7 @@ public sealed class AuthenticatorEmailChallenges
     public sealed record EnrollmentGrant(string SessionId, DateTime ExpiresUtc);
     public sealed record Challenge(string SessionId, byte[] CodeHash, DateTime ExpiresUtc,
         DateTime NextSendUtc, int Attempts, DateTime? LockedUntilUtc);
-    public sealed record StartResult(string? Code, int? RetryAfterSeconds);
+    public sealed record StartResult(string? Code, int? RetryAfterSeconds, DateTime? ExpiresUtc = null);
 
     private readonly Lock sync = new();
     private readonly EmailStorage memory = new();
@@ -61,7 +61,20 @@ public sealed class AuthenticatorEmailChallenges
             var code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6");
             challenges[userId] = new Challenge(sessionHash, Hash(state.HashKey, userId, sessionId, code),
                 utcNow.AddMinutes(5), utcNow.AddMinutes(2), old?.Attempts ?? 0, null);
-            return new StartResult(code, null);
+            return new StartResult(code, null, challenges[userId].ExpiresUtc);
+        });
+    }
+
+    public void ReleaseFailedSend(int userId, string sessionId, string code, DateTime expiresUtc, DateTime utcNow)
+    {
+        Execute(state =>
+        {
+            if (state.Challenges.TryGetValue(userId, out var challenge) &&
+                challenge.ExpiresUtc == expiresUtc && !(challenge.LockedUntilUtc > utcNow) &&
+                string.Equals(challenge.SessionId, HashSession(sessionId), StringComparison.Ordinal) &&
+                CryptographicOperations.FixedTimeEquals(challenge.CodeHash, Hash(state.HashKey, userId, sessionId, code)))
+                state.Challenges[userId] = challenge with { ExpiresUtc = utcNow, NextSendUtc = utcNow };
+            return true;
         });
     }
 

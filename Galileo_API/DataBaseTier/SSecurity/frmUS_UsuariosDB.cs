@@ -91,6 +91,8 @@ namespace Galileo.DataBaseTier
                     ?? throw new InvalidOperationException("No se encontró el usuario.");
                 var activo = request.TfaInd ?? usuario.tfa_ind ?? false;
                 var metodo = request.TfaMetodo?.Trim().ToUpperInvariant() ?? usuario.tfa_metodo;
+                if (activo && !MfaPolicy.EsMetodoValido(metodo))
+                    throw new InvalidOperationException("Para activar el 2FA del usuario debe indicar el método MAIL o APP.");
                 var actualizado = connection.QuerySingle<int>("""
                     DECLARE @Actualizados TABLE (Marca int NOT NULL);
                     UPDATE dbo.US_USUARIOS SET TFA_IND = @Activo, TFA_METODO = @Metodo

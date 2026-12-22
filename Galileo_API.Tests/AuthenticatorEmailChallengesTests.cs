@@ -6,6 +6,45 @@ namespace Galileo_API.Tests;
 public class AuthenticatorEmailChallengesTests
 {
     [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("SMS", false)]
+    [InlineData("MAIL", true)]
+    [InlineData(" app ", true)]
+    public void UserMethodMustBeSupported(string? method, bool valid)
+    {
+        Assert.Equal(valid, MfaPolicy.EsMetodoValido(method));
+    }
+
+    [Fact]
+    public void FailedSendAllowsRetryWithoutResettingAttempts()
+    {
+        var store = new AuthenticatorEmailChallenges();
+        var now = DateTime.UtcNow;
+        var initial = store.StartWithWait(4, "session-1", now);
+        var invalid = initial.Code == "000000" ? "000001" : "000000";
+        for (var i = 0; i < 2; i++) Assert.False(store.Verify(4, "session-1", invalid, now));
+        var failed = store.StartWithWait(4, "session-1", now.AddMinutes(2));
+        store.ReleaseFailedSend(4, "session-1", failed.Code!, failed.ExpiresUtc!.Value, now.AddMinutes(2));
+        var retry = store.StartWithWait(4, "session-1", now.AddMinutes(2));
+        Assert.NotNull(retry.Code);
+        invalid = retry.Code == "000000" ? "000001" : "000000";
+        for (var i = 0; i < 3; i++) Assert.False(store.Verify(4, "session-1", invalid, now.AddMinutes(2)));
+        Assert.Null(store.StartWithWait(4, "session-1", now.AddMinutes(5)).Code);
+    }
+
+    [Fact]
+    public void DelayedFailureDoesNotInvalidateNewerCode()
+    {
+        var store = new AuthenticatorEmailChallenges();
+        var now = DateTime.UtcNow;
+        var first = store.StartWithWait(4, "session-1", now);
+        var second = store.StartWithWait(4, "session-1", now.AddMinutes(2));
+        store.ReleaseFailedSend(4, "session-1", first.Code!, first.ExpiresUtc!.Value, now.AddMinutes(2));
+        Assert.True(store.Verify(4, "session-1", second.Code!, now.AddMinutes(2)));
+    }
+
+    [Theory]
     [InlineData("APP", false, "MAIL")]
     [InlineData("APP", true, "APP")]
     [InlineData("MAIL", false, "MAIL")]

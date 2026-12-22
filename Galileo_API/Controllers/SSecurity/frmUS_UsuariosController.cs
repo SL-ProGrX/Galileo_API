@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Galileo.BusinessLogic;
+using Galileo.BusinessLogic.Auth;
 using Galileo.Models;
 using Galileo.Models.ERROR;
 using Galileo.Models.Security;
@@ -70,19 +71,18 @@ namespace Galileo.Controllers
                 return Forbid();
             if (request.UserId is null or <= 0 || (request.TfaInd is null && request.TfaMetodo is null))
                 return BadRequest();
-            if (request.TfaMetodo is not null &&
-                !new[] { "MAIL", "APP" }.Contains(request.TfaMetodo.Trim(), StringComparer.OrdinalIgnoreCase))
+            if (request.TfaMetodo is not null && !MfaPolicy.EsMetodoValido(request.TfaMetodo))
                 return BadRequest(new { message = "El método de 2FA debe ser MAIL o APP." });
             try
             {
                 if (!new SeguridadPortalBl(_config).EsAdminPortal(actor)) return Forbid();
-                return Ok(UsuariosBL.Usuario2FaActualizar(request, actor.Trim()));
             }
             catch (Exception)
             {
                 return StatusCode(StatusCodes.Status503ServiceUnavailable,
                     new { message = "No fue posible validar los permisos para actualizar el 2FA." });
             }
+            return Ok(UsuariosBL.Usuario2FaActualizar(request, actor.Trim()));
         }
 
         [HttpPost("UsuarioGuardarActualizar")]
