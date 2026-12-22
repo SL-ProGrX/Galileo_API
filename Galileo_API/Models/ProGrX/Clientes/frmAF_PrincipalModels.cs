@@ -2,6 +2,8 @@
 {
     public class AfCatalogosGeneralesDto
     {
+        /// <summary>AFI_PARAMETROS '06': verificar la existencia de la persona en el padrón.</summary>
+        public bool VerificaPadron { get; set; }
         public List<DropDownListaGenericaModel>? EstadoCivil { get; set; }
         public List<DropDownListaGenericaModel>? Divisas { get; set; }
         public List<DropDownListaGenericaModel>? TiposIdentificacion { get; set; }

@@ -39,6 +39,13 @@ namespace Galileo.Controllers
         }
 
         [Authorize]
+        [HttpGet("AF_PersonaNomina_Existe")]
+        public ErrorDto<bool> AF_PersonaNomina_Existe(int CodEmpresa, string cedula, int institucion)
+        {
+            return _bl.AF_PersonaNomina_Existe(CodEmpresa, cedula, institucion);
+        }
+
+        [Authorize]
         [HttpGet("AF_Persona_Obtener")]
         public ErrorDto<AfPersonaDto> AF_Persona_Obtener(int CodEmpresa, string cedula)
         {

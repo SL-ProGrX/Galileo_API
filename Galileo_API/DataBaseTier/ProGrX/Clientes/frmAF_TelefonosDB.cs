@@ -42,6 +42,11 @@ namespace Galileo.DataBaseTier
                         THROW 50001, 'El teléfono principal debe ser de tipo Celular.', 1;
                     END;
 
+                    IF @Numero IS NULL OR LEN(@Numero) <> 8 OR @Numero LIKE '%[^0-9]%'
+                    BEGIN
+                        THROW 50001, 'El número de teléfono no es válido, debe tener 8 dígitos.', 1;
+                    END;
+
                     IF LEFT(LTRIM(@Numero), 1) = '2'
                        AND EXISTS
                        (

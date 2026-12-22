@@ -5,5 +5,7 @@ namespace Galileo.Models.ProGrX.Clientes
     {
         public int TipoId { get; set; }
         public int Largo { get; set; }
+        /// <summary>Largo del campo DIMEX; solo viene cuando el parámetro DIMEX está activo.</summary>
+        public int? LargoDimex { get; set; }
     }
 }
