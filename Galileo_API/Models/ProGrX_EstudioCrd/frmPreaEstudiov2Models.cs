@@ -292,6 +292,7 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public DateTime? corte_colilla { get; set; }
         public decimal salario_devengado { get; set; }
         public decimal salario_mensual { get; set; }
+        public int? ind_tipo_salario_ext { get; set; }
         public decimal salario_constancia { get; set; }
         public decimal salario_orden_patronal { get; set; }
         public decimal ingreso_privado { get; set; }
@@ -384,6 +385,8 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public decimal creditos_cancelados { get; set; }
         /// <summary>rs!CRD_TRANSITO_XCOBRAR.</summary>
         public decimal creditos_por_cobrar { get; set; }
+        public decimal monto_fianza_cruzada { get; set; }
+        public bool incluye_fianzas_cruzadas { get; set; }
         /// <summary>rs!SALARIO_LIQUIDO.</summary>
         public decimal salario_liquido { get; set; }
         /// <summary>rs!REFUNDICIONES.</summary>

@@ -420,7 +420,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                 valor_fiscal = ObtenerDecimal(valores, "VALOR_FISCAL", "ValorFiscal"),
                 monto_extras = ObtenerDecimal(valores, "Monto_Extras", "MONTO_EXTRAS", "MontoExtras"),
                 avaluo_observacion = ObtenerString(valores, "AVALUO_OBSERVACION", "AvaluoNotas", "OBSERVACIONES"),
-                avaluo_inspeccion = ObtenerString(valores, "AVALUO_INSPECCION", "FechaInspeccion", "FECHA_INSPECCION"),
+                avaluo_inspeccion = ObtenerFechaAvaluo(valores),
                 avaluo_inspector = ObtenerString(valores, "AVALUO_INSPECTOR", "Inspector", "INSPECTOR"),
                 poliza_mnt_formalizacion = ObtenerDecimal(valores, "POLIZA_MNT_FORMALIZACION", "PolizaMntFormalizacion"),
                 poliza_rst_plan = ObtenerDecimal(valores, "POLIZA_RST_PLAN", "PolizaRstPlan"),
@@ -630,6 +630,21 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
 
         private static IDictionary<string, object> CrearDiccionario(dynamic row)
             => new Dictionary<string, object>((IDictionary<string, object>)row, StringComparer.OrdinalIgnoreCase);
+
+        private static string ObtenerFechaAvaluo(IDictionary<string, object> valores)
+        {
+            foreach (var clave in new[] { "AVALUO_INSPECCION", "FechaInspeccion", "FECHA_INSPECCION" })
+            {
+                if (valores.TryGetValue(clave, out var valor) && valor is not null and not DBNull)
+                {
+                    return valor is DateTime fecha
+                        ? fecha.ToString(FormatoFechaSql, CultureInfo.InvariantCulture)
+                        : Convert.ToString(valor, CultureInfo.InvariantCulture)?.Trim() ?? string.Empty;
+                }
+            }
+
+            return string.Empty;
+        }
 
         private static string ObtenerString(IDictionary<string, object> valores, params string[] llaves)
         {

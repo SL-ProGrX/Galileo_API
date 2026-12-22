@@ -116,6 +116,17 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     GetDateTime(row, "fecha_nacimiento"),
                     codPreanalisis);
 
+                // El total persistido puede diferir del devuelto por spCRDPreaCreditosTransito.
+                var porCobrar = GetDecimal(row, "CRD_TRANSITO_XCOBRAR");
+                var fianzas = connection.QuerySingleOrDefault<(decimal Monto, decimal Cuotas)>(
+                    @"SELECT ISNULL(P.MONTO_FIANZA_CRUZADA, 0),
+                             ISNULL((SELECT SUM(T.CUOTA)
+                                     FROM dbo.CRD_PREA_DETALLE_CUOTAS_EN_TRANSITO T
+                                     WHERE T.COD_PREANALISIS = P.COD_PREANALISIS AND T.ESTADO = 'A'), 0)
+                      FROM dbo.CRD_PREA_PREANALISIS P
+                      WHERE P.COD_PREANALISIS = @CodPreanalisis",
+                    new { CodPreanalisis = codPreanalisis });
+
                 var lineaActual = GetString(row, "Cod_Linea");
                 // '09' -> GlobalPorcFRAPFAP, '13' -> GlobalPorcPSD (mPreAnalisis.bas,
                 // sbInicializaGlobales).
@@ -218,7 +229,9 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                         porc_sobre_salario = GetDecimal(row, "PORCENTAJE_LIBRE"),
                         deducciones = GetDecimal(row, "DEDUCCIONES"),
                         creditos_cancelados = GetDecimal(row, "CRD_TRANSITO_CANCELADOS"),
-                        creditos_por_cobrar = GetDecimal(row, "CRD_TRANSITO_XCOBRAR"),
+                        creditos_por_cobrar = porCobrar,
+                        monto_fianza_cruzada = fianzas.Monto,
+                        incluye_fianzas_cruzadas = fianzas.Monto > 0 && porCobrar == fianzas.Cuotas + fianzas.Monto,
                         salario_liquido = GetDecimal(row, "SALARIO_LIQUIDO"),
                         refundiciones = GetDecimal(row, "REFUNDICIONES"),
                         refundiciones_cuota = GetDecimal(row, "REFUNDICIONES_CUOTA"),

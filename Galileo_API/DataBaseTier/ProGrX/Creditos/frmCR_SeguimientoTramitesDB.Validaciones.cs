@@ -283,6 +283,8 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                     Operacion = request.operacion
                 });
 
+            // El SP también se usa en Formalización, donde sí se exige el pagaré.
+            mensaje = mensaje?.Replace("- No se ha gestionado el Pagaré!", string.Empty, StringComparison.OrdinalIgnoreCase);
             if (!string.IsNullOrWhiteSpace(mensaje))
             {
                 mensajes.Add(mensaje.Trim());
