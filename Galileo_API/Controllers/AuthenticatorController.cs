@@ -32,7 +32,7 @@ public sealed class AuthenticatorController : ControllerBase
     [ProducesResponseType(typeof(AuthenticatorStatusResponse), StatusCodes.Status200OK)]
     public IActionResult Status()
     {
-        if (!TryIdentity(out var userId, out _, out _)) return Forbid();
+        if (!TrySelfIdentity(out var userId, out _, out _)) return Forbid();
         try
         {
             var enabled = repository.AppPermitida();
@@ -68,7 +68,7 @@ public sealed class AuthenticatorController : ControllerBase
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> SendEmail()
     {
-        if (!TryIdentity(out var userId, out var sessionId, out var username)) return Forbid();
+        if (!TrySelfIdentity(out var userId, out var sessionId, out var username)) return Forbid();
         try
         {
             if (!repository.AppPermitida()) return NotFound();
@@ -80,7 +80,9 @@ public sealed class AuthenticatorController : ControllerBase
             var code = start.Code;
             if (code is null) return StatusCode(429, new { message = "Espere antes de solicitar otro código." });
             var sent = await new LogonDB(configuration).TfaCodigoEmail_Enviar(
-                new TfaDatosCorreo { email = email, codigo = code }, "SSecurity", vinculacion: true);
+                new TfaDatosCorreo { email = email, codigo = code },
+                string.Equals(User.FindFirst("app")?.Value, AuthApplications.Galileo, StringComparison.OrdinalIgnoreCase)
+                    ? "Galileo" : "SSecurity", vinculacion: true);
             if (sent.Code != 0 && start.ExpiresUtc is DateTime expiresUtc)
                 challenges.ReleaseFailedSend(userId, sessionId, code, expiresUtc, DateTime.UtcNow);
             return sent.Code == 0 ? NoContent() : StatusCode(503, new { message = "No fue posible enviar el código." });
@@ -96,7 +98,7 @@ public sealed class AuthenticatorController : ControllerBase
     [ProducesResponseType(typeof(AuthenticatorEnrollmentResponse), StatusCodes.Status200OK)]
     public IActionResult Begin([FromBody] AuthenticatorCodeRequest request)
     {
-        if (!TryIdentity(out var userId, out var sessionId, out var username)) return Forbid();
+        if (!TrySelfIdentity(out var userId, out var sessionId, out var username)) return Forbid();
         if (request is null) return BadRequest();
         try
         {
@@ -130,7 +132,7 @@ public sealed class AuthenticatorController : ControllerBase
     [ValidateAntiForgeryToken]
     public IActionResult Confirm([FromBody] AuthenticatorCodeRequest request)
     {
-        if (!TryIdentity(out var userId, out var sessionId, out _)) return Forbid();
+        if (!TrySelfIdentity(out var userId, out var sessionId, out _)) return Forbid();
         if (request is null) return BadRequest();
         try
         {
@@ -172,11 +174,19 @@ public sealed class AuthenticatorController : ControllerBase
 
     private bool TryIdentity(out int userId, out string sessionId, out string username)
     {
+        return TrySelfIdentity(out userId, out sessionId, out username) &&
+            string.Equals(User.FindFirst("app")?.Value, AuthApplications.SSecurity, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool TrySelfIdentity(out int userId, out string sessionId, out string username)
+    {
         sessionId = User.FindFirst("sid")?.Value ?? "";
         username = User.FindFirst("UserName")?.Value ?? "";
+        var application = User.FindFirst("app")?.Value;
         return int.TryParse(User.FindFirst("UserId")?.Value, out userId) && userId > 0 &&
             !string.IsNullOrWhiteSpace(sessionId) && !string.IsNullOrWhiteSpace(username) &&
-            string.Equals(User.FindFirst("app")?.Value, AuthApplications.SSecurity, StringComparison.OrdinalIgnoreCase);
+            (string.Equals(application, AuthApplications.SSecurity, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(application, AuthApplications.Galileo, StringComparison.OrdinalIgnoreCase));
     }
 
 }

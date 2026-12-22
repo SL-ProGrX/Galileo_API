@@ -6,6 +6,59 @@ namespace Galileo_API.Tests;
 public class AuthenticatorEmailChallengesTests
 {
     [Theory]
+    [InlineData("Galileo")]
+    [InlineData("SSecurity")]
+    public void AuthenticatedApplicationsCanReachOwnAuthenticatorStatus(string application)
+    {
+        var controller = ControllerFor(application);
+        var result = controller.Status();
+        var unavailable = Assert.IsType<Microsoft.AspNetCore.Mvc.ObjectResult>(result);
+        Assert.Equal(503, unavailable.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Other", "1", "session", "user")]
+    [InlineData("Galileo", "0", "session", "user")]
+    [InlineData("Galileo", "1", "", "user")]
+    [InlineData("Galileo", "1", "session", "")]
+    public void OwnAuthenticatorStatusRequiresTrustedIdentityClaims(string app, string userId, string sessionId, string userName)
+    {
+        var controller = ControllerFor(app, userId, sessionId, userName);
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ForbidResult>(controller.Status());
+    }
+
+    [Fact]
+    public void GalileoCannotUseAdministrativeAuthenticatorEndpoints()
+    {
+        var controller = ControllerFor("Galileo");
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ForbidResult>(controller.UserStatus(2));
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ForbidResult>(controller.Reset(2));
+    }
+
+    private static Galileo.Controllers.AuthenticatorController ControllerFor(
+        string app, string userId = "1", string sessionId = "session", string userName = "user")
+    {
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var identity = new System.Security.Claims.ClaimsIdentity(new[]
+        {
+            new System.Security.Claims.Claim("app", app),
+            new System.Security.Claims.Claim("UserId", userId),
+            new System.Security.Claims.Claim("sid", sessionId),
+            new System.Security.Claims.Claim("UserName", userName),
+        }, "test");
+        return new Galileo.Controllers.AuthenticatorController(configuration, new AuthenticatorEmailChallenges())
+        {
+            ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext
+            {
+                HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
+                {
+                    User = new System.Security.Claims.ClaimsPrincipal(identity),
+                },
+            },
+        };
+    }
+
+    [Theory]
     [InlineData(null, false)]
     [InlineData("", false)]
     [InlineData("SMS", false)]
