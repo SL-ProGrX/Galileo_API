@@ -7,7 +7,7 @@ using System.Data;
 
 namespace Galileo_API.DataBaseTier.ProGrX.Patrimonio
 {
-    public class FrmAhPlanillaDirectaDB
+    public partial class FrmAhPlanillaDirectaDB
     {
 
         private readonly PortalDB _portalDb;
@@ -293,6 +293,14 @@ exec spPAT_PlanillaDirecta_Procesa
 
                 try
                 {
+                    var bloqueo = Ah_PlanillaDirecta_ValidarAntesDeAplicar(conn, transaction, request!);
+
+                    if (bloqueo != null)
+                    {
+                        transaction.Rollback();
+                        return DbHelper.CreateErrorResponse(bloqueo, -1, response);
+                    }
+
                     conn.Execute(
                         sqlConsecutivo,
                         transaction: transaction,
@@ -303,7 +311,7 @@ exec spPAT_PlanillaDirecta_Procesa
                         sqlProcesar,
                         new
                         {
-                            Institucion = request!.cod_institucion,
+                            Institucion = request.cod_institucion,
                             Proceso = request.proceso,
                             Tipo = Ah_PlanillaDirecta_NormalizarTipoAporteProceso(request.tipo_aporte),
                             Documento = request.num_doc.Trim(),
@@ -339,11 +347,14 @@ exec spPAT_PlanillaDirecta_Procesa
             }
         }
 
+        private const string MensajeSolicitudRequerida = "La solicitud es requerida.";
+
         private const string MensajeYaAplicada =
             "Ya se aplico una planilla con esta fecha de proceso para la institución y el plan elegidos";
 
         /// <summary>
-        /// Equivale a fxAplicada de V6: indica si el comprobante ya tiene transacción PLA aplicada.
+        /// Indica si el comprobante ya tiene transacción PLA aplicada. La planilla directa
+        /// guarda el número en COD_TRANSACCION (la columna DOCUMENTO queda vacía).
         /// </summary>
         private static bool Ah_PlanillaDirecta_EstaAplicada(IDbConnection conn, string numDoc)
         {
@@ -351,7 +362,7 @@ exec spPAT_PlanillaDirecta_Procesa
 select count(*)
 from sif_transacciones
 where Tipo_Documento = 'PLA'
-  and Documento = @Documento;";
+  and COD_TRANSACCION = @Documento;";
 
             return conn.ExecuteScalar<int>(sql, new { Documento = numDoc }) > 0;
         }
@@ -362,7 +373,7 @@ where Tipo_Documento = 'PLA'
         {
             if (request == null)
             {
-                return DbHelper.CreateErrorResponse("La solicitud es requerida.", -1, response);
+                return DbHelper.CreateErrorResponse(MensajeSolicitudRequerida, -1, response);
             }
 
             var mensajeBase = Ah_PlanillaDirecta_ValidarRequestBase(
@@ -439,7 +450,7 @@ where Tipo_Documento = 'PLA'
         {
             if (request == null)
             {
-                return DbHelper.CreateErrorResponse("La solicitud es requerida.", -1, response);
+                return DbHelper.CreateErrorResponse(MensajeSolicitudRequerida, -1, response);
             }
 
             var mensajeBase = Ah_PlanillaDirecta_ValidarRequestBase(

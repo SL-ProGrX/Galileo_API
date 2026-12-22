@@ -249,9 +249,7 @@ namespace Galileo.DataBaseTier
         /// <summary>Valida los campos de la persona según las reglas vigentes del formulario.</summary>
         private static void AF_Persona_Cedula_Validar(SqlConnection connection, AfPersonaAddRequestDto dto, List<string> errores)
         {
-            var largo = connection.QueryFirstOrDefault<int>(
-                "SELECT LARGO_MINIMO FROM AFI_TIPOS_IDS WHERE TIPO_ID = @TipoId",
-                new { dto.TipoId });
+            var largo = AF_TipoId_Largo_Consultar(connection, dto.TipoId)?.Largo ?? 0;
 
             // Se valida al guardar tanto altas como modificaciones (AFI_TIPOS_IDS.LARGO_MINIMO es el largo exacto).
             if (!string.IsNullOrEmpty(dto.Cedula) && dto.Cedula.Length != largo)
@@ -286,6 +284,7 @@ namespace Galileo.DataBaseTier
             if (string.IsNullOrWhiteSpace(dto.Apellido_2)) errores.Add("Falta el Apellido 2.");
             if (string.IsNullOrWhiteSpace(dto.Nombre)) errores.Add("Falta el Nombre.");
             if (string.IsNullOrWhiteSpace(dto.Genero)) errores.Add("No se especificó el Sexo.");
+            if (string.IsNullOrWhiteSpace(dto.Estado)) errores.Add("No se especificó el Estado.");
             if (string.IsNullOrWhiteSpace(dto.EstadoCivil)) errores.Add("No se especificó el Estado Civil.");
         }
 
@@ -380,6 +379,11 @@ namespace Galileo.DataBaseTier
             if (dto.Sector <= 0)
             {
                 errores.Add("Sector no es válido.");
+            }
+
+            if (dto.Institucion <= 0)
+            {
+                errores.Add("No se especificó la Institución.");
             }
 
             if (dto.Deductora <= 0)
