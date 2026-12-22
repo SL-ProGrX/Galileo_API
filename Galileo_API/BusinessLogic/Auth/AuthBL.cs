@@ -80,7 +80,7 @@ public sealed class AuthBL
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
-            return AuthenticationFailure(ex, "iniciar sesión");
+            return ReportOperationFailure(ex, "iniciar sesión");
         }
     }
 
@@ -106,7 +106,7 @@ public sealed class AuthBL
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
-            return AuthenticationFailure(ex, "comprobar la cuenta");
+            return ReportOperationFailure(ex, "comprobar la cuenta");
         }
     }
 
@@ -130,7 +130,7 @@ public sealed class AuthBL
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException or ArgumentException)
         {
-            return AuthenticationFailure(ex, "validar la inicialización de Galileo");
+            return ReportOperationFailure(ex, "validar la inicialización de Galileo");
         }
     }
 
@@ -213,7 +213,7 @@ public sealed class AuthBL
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException or ArgumentException)
         {
-            return AuthenticationFailure(ex, "inicializar Galileo");
+            return ReportOperationFailure(ex, "inicializar Galileo");
         }
     }
 
@@ -295,7 +295,7 @@ public sealed class AuthBL
         {
             0 => null,
             2 => InvalidCredentials(),
-            _ => AuthenticationFailure("validar las credenciales"),
+            _ => ReportOperationFailure("validar las credenciales"),
         };
     }
 
@@ -403,7 +403,7 @@ public sealed class AuthBL
             IsSSecurity(application) ? "SSecurity" : GalileoDisplayName);
         if (sent.Code != 0)
         {
-            return AuthenticationFailure("enviar el código de verificación");
+            return ReportOperationFailure("enviar el código de verificación");
         }
 
         var challenge = _sessionStore.CreateChallenge(user, application, new[] { method });
@@ -588,7 +588,7 @@ public sealed class AuthBL
     {
         var validation = _logonDb.TFA_Codigo_Validar(challenge.User.Usuario, request.Codigo.Trim());
         if (validation.Code is null or < 0)
-            return AuthenticationFailure("validar el código de verificación");
+            return ReportOperationFailure("validar el código de verificación");
         if (validation.Code == 3)
             return new AuthResponseDto { Status = InvalidChallengeStatus };
         if (validation.Code != 1)
@@ -689,11 +689,11 @@ public sealed class AuthBL
             resendSucceeded = response.Code == 0;
             return response.Code == 0
                 ? new AuthResponseDto { Status = "mfaResent" }
-                : AuthenticationFailure("reenviar el código de verificación");
+                : ReportOperationFailure("reenviar el código de verificación");
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
-            return AuthenticationFailure(ex, "reenviar el código de verificación");
+            return ReportOperationFailure(ex, "reenviar el código de verificación");
         }
         finally
         {
@@ -801,7 +801,7 @@ public sealed class AuthBL
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
-            return AuthenticationFailure(ex, "cambiar la contraseña");
+            return ReportOperationFailure(ex, "cambiar la contraseña");
         }
     }
 
@@ -832,7 +832,7 @@ public sealed class AuthBL
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
-            return AuthenticationFailure(ex, "consultar la política de recuperación");
+            return ReportOperationFailure(ex, "consultar la política de recuperación");
         }
     }
 
@@ -905,7 +905,7 @@ public sealed class AuthBL
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
-            return AuthenticationFailure(ex, "recuperar la contraseña");
+            return ReportOperationFailure(ex, "recuperar la contraseña");
         }
     }
 
@@ -1145,13 +1145,13 @@ public sealed class AuthBL
         return new AuthResponseDto { Status = "invalidCredentials" };
     }
 
-    private AuthResponseDto AuthenticationFailure(Exception error, string operation)
+    private AuthResponseDto ReportOperationFailure(Exception error, string operation)
     {
         _logger?.LogError(error, "No fue posible {Operation}.", operation);
         return AuthenticationUnavailable("No fue posible completar la operación. Inténtelo nuevamente.");
     }
 
-    private AuthResponseDto AuthenticationFailure(string operation)
+    private AuthResponseDto ReportOperationFailure(string operation)
     {
         _logger?.LogError("No fue posible {Operation}.", operation);
         return AuthenticationUnavailable("No fue posible completar la operación. Inténtelo nuevamente.");
