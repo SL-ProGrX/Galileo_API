@@ -90,18 +90,21 @@ public sealed class AuthenticatorController : ControllerBase
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
-            if (start?.Code is string code && start.ExpiresUtc is DateTime expiresUtc)
-            {
-                try
-                {
-                    challenges.ReleaseFailedSend(userId, sessionId, code, expiresUtc, DateTime.UtcNow);
-                }
-                catch (Exception cleanupException) when (cleanupException is SqlException or InvalidOperationException)
-                {
-                    // El almacenamiento compartido no está disponible; se conserva el error de servicio.
-                }
-            }
+            ReleaseFailedEmailSend(userId, sessionId, start);
             return StatusCode(503, new { message = "No fue posible iniciar la vinculación." });
+        }
+    }
+
+    private void ReleaseFailedEmailSend(int userId, string sessionId, AuthenticatorEmailChallenges.StartResult? start)
+    {
+        if (start?.Code is not string code || start.ExpiresUtc is not DateTime expiresUtc) return;
+        try
+        {
+            challenges.ReleaseFailedSend(userId, sessionId, code, expiresUtc, DateTime.UtcNow);
+        }
+        catch (Exception cleanupException) when (cleanupException is SqlException or InvalidOperationException)
+        {
+            // El almacenamiento compartido no está disponible; se conserva el error de servicio.
         }
     }
 
