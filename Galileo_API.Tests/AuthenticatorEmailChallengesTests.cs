@@ -5,6 +5,33 @@ namespace Galileo_API.Tests;
 
 public class AuthenticatorEmailChallengesTests
 {
+    [Fact]
+    public void ExpiredUnusedChallengesAreRemovedWithoutResettingFailuresOrLocks()
+    {
+        var store = new AuthenticatorEmailChallenges();
+        var now = DateTime.UtcNow;
+        var unused = store.StartWithWait(1, "session-1", now);
+        var failed = store.StartWithWait(2, "session-2", now);
+        var locked = store.StartWithWait(3, "session-3", now);
+        var wrong = failed.Code == "000000" ? "000001" : "000000";
+        Assert.False(store.Verify(2, "session-2", wrong, now));
+        wrong = locked.Code == "000000" ? "000001" : "000000";
+        for (var i = 0; i < 5; i++) Assert.False(store.Verify(3, "session-3", wrong, now));
+
+        store.StartWithWait(4, "session-4", now.AddMinutes(6));
+
+        var field = typeof(AuthenticatorEmailChallenges).GetField("memory",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var state = Assert.IsType<AuthenticatorEmailChallenges.EmailStorage>(field.GetValue(store));
+        Assert.NotNull(unused.Code);
+        Assert.False(state.Challenges.ContainsKey(1));
+        Assert.Equal(1, state.Challenges[2].Attempts);
+        Assert.True(state.Challenges[3].LockedUntilUtc > now.AddMinutes(6));
+        Assert.Null(store.StartWithWait(3, "session-3", now.AddMinutes(6)).Code);
+        Assert.NotNull(store.StartWithWait(2, "session-2", now.AddMinutes(6)).Code);
+        Assert.Equal(1, state.Challenges[2].Attempts);
+    }
+
     [Theory]
     [InlineData("Galileo")]
     [InlineData("SSecurity")]

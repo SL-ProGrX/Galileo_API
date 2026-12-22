@@ -69,6 +69,7 @@ public sealed class AuthenticatorController : ControllerBase
     public async Task<IActionResult> SendEmail()
     {
         if (!TrySelfIdentity(out var userId, out var sessionId, out var username)) return Forbid();
+        AuthenticatorEmailChallenges.StartResult? start = null;
         try
         {
             if (!repository.AppPermitida()) return NotFound();
@@ -76,7 +77,7 @@ public sealed class AuthenticatorController : ControllerBase
             if (repository.IsEnrolled(userId)) return Conflict(new { message = "La app ya está vinculada." });
             var email = await repository.ObtenerCorreoAsync(userId, username);
             if (string.IsNullOrWhiteSpace(email)) return BadRequest(new { message = "No hay un correo registrado para el usuario." });
-            var start = challenges.StartWithWait(userId, sessionId, DateTime.UtcNow);
+            start = challenges.StartWithWait(userId, sessionId, DateTime.UtcNow);
             var code = start.Code;
             if (code is null) return StatusCode(429, new { message = "Espere antes de solicitar otro código." });
             var sent = await new LogonDB(configuration).TfaCodigoEmail_Enviar(
@@ -89,6 +90,17 @@ public sealed class AuthenticatorController : ControllerBase
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
+            if (start?.Code is string code && start.ExpiresUtc is DateTime expiresUtc)
+            {
+                try
+                {
+                    challenges.ReleaseFailedSend(userId, sessionId, code, expiresUtc, DateTime.UtcNow);
+                }
+                catch (Exception cleanupException) when (cleanupException is SqlException or InvalidOperationException)
+                {
+                    // El almacenamiento compartido no está disponible; se conserva el error de servicio.
+                }
+            }
             return StatusCode(503, new { message = "No fue posible iniciar la vinculación." });
         }
     }

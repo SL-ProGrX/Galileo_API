@@ -52,6 +52,10 @@ public sealed class AuthenticatorEmailChallenges
             var sessionHash = HashSession(sessionId);
             foreach (var expired in enrollmentGrants.Where(x => x.Value.ExpiresUtc <= utcNow).Select(x => x.Key).ToArray())
                 enrollmentGrants.Remove(expired);
+            foreach (var expired in challenges.Where(x => x.Value.Attempts == 0 &&
+                         x.Value.ExpiresUtc <= utcNow && x.Value.NextSendUtc <= utcNow &&
+                         !(x.Value.LockedUntilUtc > utcNow)).Select(x => x.Key).ToArray())
+                challenges.Remove(expired);
             challenges.TryGetValue(userId, out var old);
             enrollmentGrants.TryGetValue(userId, out var grant);
             var availableAt = GetAvailableAt(grant, old, sessionHash, utcNow);
