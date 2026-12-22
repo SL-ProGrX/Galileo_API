@@ -56,6 +56,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 corte_colilla = GetDateTime(row, "FECHA_CORTE_COLIILA"), // nombre real en VB6 (con typo)
                 salario_devengado = GetDecimal(row, "SALARIO_DEVENGADO_COLILLA"),
                 salario_mensual = GetDecimal(row, "DEVENGADO_MES"),
+                ind_tipo_salario_ext = row.TryGetValue("IND_TIPO_SALARIO_EXT", out var indicador) && indicador is not null and not DBNull
+                    ? GetInt(row, "IND_TIPO_SALARIO_EXT") : null,
                 salario_constancia = GetDecimal(row, "SALARIO_CONSTANCIA"),
                 salario_orden_patronal = GetDecimal(row, "SALARIO_ORDEN_PATRONAL"),
                 ingreso_privado = GetDecimal(row, "MONTO_ACT_PRIVADAS"),
