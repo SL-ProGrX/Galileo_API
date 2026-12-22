@@ -5,6 +5,31 @@ namespace Galileo_API.Tests;
 
 public class AuthenticatorEmailChallengesTests
 {
+    [Theory]
+    [InlineData("Galileo", false, "Galileo | Inicio de sesión", "Código para iniciar sesión", "#244d78")]
+    [InlineData("Galileo", true, "Galileo | Vincular app", "Vincular aplicación autenticadora", "#244d78")]
+    [InlineData("SSecurity", false, "SSecurity | Inicio de sesión", "Código para iniciar sesión", "#8a4b09")]
+    [InlineData("SSecurity", true, "SSecurity | Vincular app", "Vincular aplicación autenticadora", "#8a4b09")]
+    public void EmailIdentifiesApplicationAndPurpose(string application, bool enrollment,
+        string subject, string title, string color)
+    {
+        var method = typeof(Galileo.DataBaseTier.LogonDB).GetMethod("CrearCorreo2FA",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var request = Assert.IsType<Galileo.Models.EmailRequest>(method.Invoke(null, new object[]
+        {
+            new Galileo.Models.TfaDatosCorreo { email = "prueba@example.com", codigo = "123456" },
+            application,
+            enrollment,
+        }));
+
+        Assert.Equal(subject, request.Subject);
+        Assert.Contains(title, request.Body);
+        Assert.Contains(application, request.Body);
+        Assert.Contains(color, request.Body);
+        Assert.Contains("123456", request.Body);
+        Assert.DoesNotContain("123456", request.Subject);
+    }
+
     [Fact]
     public void ExpiredUnusedChallengesAreRemovedWithoutResettingFailuresOrLocks()
     {
