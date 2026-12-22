@@ -70,6 +70,7 @@ public static class ApiHostServiceCollectionExtensions
             configuration.GetSection("ArchivosGenerados"));
         services.AddMemoryCache();
         services.AddSingleton(_ => new AuthSessionStore(configuration));
+        services.AddSingleton<AuthenticatorEmailChallenges>();
         services.AddSingleton<AccessTokenService>();
         services.AddScoped<AuthBL>();
         services.AddScoped<CsrfOriginValidationFilter>();

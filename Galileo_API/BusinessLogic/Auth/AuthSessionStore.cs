@@ -14,6 +14,7 @@ public sealed class AuthSessionStore
     private const string Unidentified = "No identificado";
 
     private readonly SqlAuthSessionRepository? _sql;
+    private readonly SqlSharedAuthState<ChallengeStorage>? _challengeSql;
     private readonly Lock _sync = new();
     private readonly Dictionary<string, SessionState> _sessionsByRefreshHash = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ChallengeState> _challengesByHash = new(StringComparer.Ordinal);
@@ -23,6 +24,11 @@ public sealed class AuthSessionStore
 
     public AuthSessionStore(IConfiguration configuration)
     {
+        if (string.Equals(configuration["SharedAuth:Store"], "Sql", StringComparison.OrdinalIgnoreCase))
+            _challengeSql = new SqlSharedAuthState<ChallengeStorage>(configuration, "login");
+        else if (!string.IsNullOrWhiteSpace(configuration["SharedAuth:Store"]) &&
+                 !string.Equals(configuration["SharedAuth:Store"], "Memory", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("SharedAuth:Store debe ser Memory o Sql.");
         var provider = configuration["AuthSessions:Store"];
         if (string.IsNullOrWhiteSpace(provider) ||
             string.Equals(provider, "Memory", StringComparison.OrdinalIgnoreCase))
@@ -248,121 +254,97 @@ public sealed class AuthSessionStore
         }
     }
 
-    public ChallengeState CreateChallenge(
-        AuthUserDto user,
-        string application,
-        IReadOnlyCollection<string> methods,
-        string purpose = "mfa")
+    public sealed class ChallengeStorage
     {
-        var challenge = new ChallengeState(
-            CreateOpaqueToken(),
-            user,
-            application,
-            methods,
-            DateTime.UtcNow.AddMinutes(5),
-            purpose);
+        public Dictionary<string, ChallengeState> Items { get; set; } = new(StringComparer.Ordinal);
+    }
 
-        lock (_sync)
+    private T WithChallenges<T>(Func<Dictionary<string, ChallengeState>, T> operation)
+    {
+        if (_challengeSql is not null)
+            return _challengeSql.Execute(state => operation(state.Items));
+        lock (_sync) return operation(_challengesByHash);
+    }
+
+    private static bool FindChallenge(Dictionary<string, ChallengeState> items, string token, string application,
+        out ChallengeState challenge)
+    {
+        if (items.TryGetValue(Hash(token), out challenge!) && !challenge.Consumed &&
+            challenge.ExpiresAtUtc > DateTime.UtcNow &&
+            string.Equals(challenge.Application, application, StringComparison.OrdinalIgnoreCase)) return true;
+        challenge = default!;
+        return false;
+    }
+
+    public ChallengeState CreateChallenge(AuthUserDto user, string application,
+        IReadOnlyCollection<string> methods, string purpose = "mfa")
+    {
+        var challenge = new ChallengeState(CreateOpaqueToken(), user, application, methods,
+            DateTime.UtcNow.AddMinutes(5), purpose);
+        return WithChallenges(items =>
         {
-            _challengesByHash[Hash(challenge.Token)] = challenge;
-        }
-
-        return challenge;
+            foreach (var key in items.Where(x => x.Value.ExpiresAtUtc <= DateTime.UtcNow || x.Value.Consumed)
+                         .Select(x => x.Key).ToArray()) items.Remove(key);
+            items[Hash(challenge.Token)] = challenge with { Token = string.Empty };
+            return challenge;
+        });
     }
 
     public bool TryGetChallenge(string token, string application, out ChallengeState challenge)
     {
-        lock (_sync)
-        {
-            if (_challengesByHash.TryGetValue(Hash(token), out challenge!) &&
-                !challenge.Consumed &&
-                challenge.ExpiresAtUtc > DateTime.UtcNow &&
-                string.Equals(challenge.Application, application, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            challenge = default!;
-            return false;
-        }
+        var result = WithChallenges(items => FindChallenge(items, token, application, out var value)
+            ? value with { Token = token } : null);
+        challenge = result!;
+        return result is not null;
     }
 
     public bool TryConsumeChallenge(string token, string application, out ChallengeState challenge)
     {
-        lock (_sync)
+        var result = WithChallenges(items =>
         {
-            if (!TryGetChallenge(token, application, out challenge))
-            {
-                return false;
-            }
-
-            challenge.Consumed = true;
-            return true;
-        }
+            if (!FindChallenge(items, token, application, out var value)) return null;
+            value.Consumed = true;
+            return value with { Token = token };
+        });
+        challenge = result!;
+        return result is not null;
     }
 
     public bool RegisterChallengeFailure(string token, string application)
     {
-        lock (_sync)
+        return WithChallenges(items =>
         {
-            if (!TryGetChallenge(token, application, out var challenge))
-            {
-                return false;
-            }
-
-            challenge.Attempts++;
-            if (challenge.Attempts >= 5)
-            {
-                challenge.Consumed = true;
-            }
-
+            if (!FindChallenge(items, token, application, out var value)) return false;
+            value.Attempts++;
+            if (value.Attempts >= 5) value.Consumed = true;
             return true;
-        }
+        });
     }
 
     public bool TryStartMfaResend(string token, string application, out int retryAfterSeconds)
     {
-        lock (_sync)
+        var result = WithChallenges(items =>
         {
-            retryAfterSeconds = 0;
-            if (!TryGetChallenge(token, application, out var challenge))
-            {
-                return false;
-            }
-
-            if (challenge.MfaResendInProgress)
-            {
-                retryAfterSeconds = 120;
-                return false;
-            }
-
-            var remaining = challenge.NextMfaResendAtUtc - DateTime.UtcNow;
-            if (remaining > TimeSpan.Zero)
-            {
-                retryAfterSeconds = (int)Math.Ceiling(remaining.TotalSeconds);
-                return false;
-            }
-
-            challenge.MfaResendInProgress = true;
-            return true;
-        }
+            if (!FindChallenge(items, token, application, out var value)) return (Allowed: false, Retry: 0);
+            if (value.MfaResendInProgress) return (Allowed: false, Retry: 120);
+            var remaining = value.NextMfaResendAtUtc - DateTime.UtcNow;
+            if (remaining > TimeSpan.Zero) return (Allowed: false, Retry: (int)Math.Ceiling(remaining.TotalSeconds));
+            value.MfaResendInProgress = true;
+            return (Allowed: true, Retry: 0);
+        });
+        retryAfterSeconds = result.Retry;
+        return result.Allowed;
     }
 
     public void CompleteMfaResend(string token, string application, bool succeeded)
     {
-        lock (_sync)
+        WithChallenges(items =>
         {
-            if (!TryGetChallenge(token, application, out var challenge))
-            {
-                return;
-            }
-
-            challenge.MfaResendInProgress = false;
-            if (succeeded)
-            {
-                challenge.NextMfaResendAtUtc = DateTime.UtcNow.AddMinutes(2);
-            }
-        }
+            if (!FindChallenge(items, token, application, out var value)) return false;
+            value.MfaResendInProgress = false;
+            if (succeeded) value.NextMfaResendAtUtc = DateTime.UtcNow.AddMinutes(2);
+            return true;
+        });
     }
 
     private static string CreateOpaqueToken()

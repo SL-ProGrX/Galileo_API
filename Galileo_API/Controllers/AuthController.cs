@@ -184,11 +184,41 @@ public sealed class AuthController : ControllerBase
 
         return response.Status switch
         {
-            "invalidCode" or "invalidChallenge" or AccountBlockedStatus or EstadoCambioContrasenaRequerido => Ok(response),
+            "invalidCode" or "invalidChallenge" or "mfaLocked" or AccountBlockedStatus or EstadoCambioContrasenaRequerido => Ok(response),
             "accessDenied" => StatusCode(StatusCodes.Status403Forbidden, response),
             AuthenticationUnavailableStatus => StatusCode(StatusCodes.Status503ServiceUnavailable, response),
             _ => Unauthorized(response),
         };
+    }
+
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    [HttpPost("{application}/Authenticator/Begin")]
+    public ActionResult<AuthResponseDto> BeginAuthenticator([FromRoute] string application, [FromBody] MfaVerifyRequest request)
+    {
+        if (!IsSupportedApplication(application)) return BadRequest(new { status = InvalidApplicationStatus });
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.Pragma = "no-cache";
+        return Ok(_auth.BeginAppEnrollment(request, application));
+    }
+
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    [HttpPost("{application}/Authenticator/Confirm")]
+    public ActionResult<AuthResponseDto> ConfirmAuthenticator(
+        [FromRoute] string application,
+        [FromBody] MfaVerifyRequest request,
+        [FromHeader(Name = "User-Agent")] string? userAgent,
+        [FromHeader(Name = "X-Client-Platform")] string? clientPlatform)
+    {
+        if (!IsSupportedApplication(application)) return BadRequest(new { status = InvalidApplicationStatus });
+        var response = _auth.ConfirmAppEnrollment(request, application, GetSessionClientInfo(userAgent, clientPlatform));
+        if (response.Status == "authenticated")
+        {
+            RevokePreviousBrowserSession(application);
+            SetRefreshCookie(application, response.RefreshToken);
+        }
+        return Ok(response);
     }
 
     [AllowAnonymous]
@@ -551,8 +581,9 @@ public sealed class AuthController : ControllerBase
 
         return response.Status switch
         {
-            "mfaRequired" or EstadoCambioContrasenaRequerido or AccountBlockedStatus => Ok(response),
+            "mfaRequired" or "enrollmentEmailRequired" or "mfaLocked" or EstadoCambioContrasenaRequerido or AccountBlockedStatus => Ok(response),
             "accessDenied" => StatusCode(StatusCodes.Status403Forbidden, response),
+            "enrollmentCodePending" => StatusCode(StatusCodes.Status429TooManyRequests, response),
             AuthenticationUnavailableStatus => StatusCode(StatusCodes.Status503ServiceUnavailable, response),
             _ => Unauthorized(response),
         };

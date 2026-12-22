@@ -266,10 +266,20 @@ namespace Galileo.DataBaseTier
             return code.ToString("D6");
         }
 
-        private async Task<ErrorDto> TfaCodigoEmail_Enviar(
+        public async Task<ErrorDto> TfaCodigoEmail_Enviar(
             TfaDatosCorreo datos,
-            string nombreAplicacion)
+            string nombreAplicacion,
+            bool vinculacion = false)
         {
+            var descripcion = vinculacion
+                ? $"Se solicitó vincular una aplicación autenticadora en {nombreAplicacion}. Ingresa este código en la pantalla de vinculación:"
+                : $"Se solicitó un código para completar el inicio de sesión en {nombreAplicacion}. Ingresa este código en la pantalla de verificación:";
+            var aviso = vinculacion
+                ? "El código vence en cinco minutos. Si no solicitaste vincular una app, puedes ignorar este correo."
+                : "Selecciona y copia el código. Al pegarlo en la aplicación, la verificación comienza automáticamente.";
+            var advertencia = vinculacion
+                ? "Por seguridad, no compartas este código con nadie."
+                : "Por seguridad, no compartas este código con nadie. Si no solicitaste iniciar sesión, puedes ignorar este correo.";
             string body = $$$"""
                 <!doctype html>
                 <html lang="es">
@@ -298,7 +308,7 @@ namespace Galileo.DataBaseTier
                 </head>
                 <body class="email-body" style="margin:0; padding:0; background-color:#f3f5f8; font-family:Arial, Helvetica, sans-serif; color:#243247;">
                     <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:transparent;">
-                        Tu código para completar el inicio de sesión en {{{nombreAplicacion}}}.
+                        {{{(vinculacion ? "Tu código para vincular la aplicación autenticadora." : $"Tu código para completar el inicio de sesión en {nombreAplicacion}.")}}}
                     </div>
                     <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="width:100%; background-color:#f3f5f8;">
                         <tr>
@@ -318,7 +328,7 @@ namespace Galileo.DataBaseTier
                                     <tr>
                                         <td style="padding:32px 36px 12px;">
                                             <h1 style="margin:0 0 14px; color:#1f2937; font-size:23px; line-height:1.3; font-weight:700;">Verificación en dos pasos</h1>
-                                            <p class="email-copy" style="margin:0; color:#526174; font-size:15px; line-height:1.6;">Se solicitó un código para completar el inicio de sesión en {{{nombreAplicacion}}}. Ingresa este código en la pantalla de verificación:</p>
+                                            <p class="email-copy" style="margin:0; color:#526174; font-size:15px; line-height:1.6;">{{{descripcion}}}</p>
                                         </td>
                                     </tr>
                                     <tr>
@@ -335,8 +345,8 @@ namespace Galileo.DataBaseTier
                                     </tr>
                                     <tr>
                                         <td style="padding:0 36px 30px;">
-                                            <p class="email-copy" style="margin:0 0 10px; color:#526174; font-size:13px; line-height:1.6;">Selecciona y copia el código. Al pegarlo en la aplicación, la verificación comienza automáticamente.</p>
-                                            <p class="email-copy" style="margin:0; color:#526174; font-size:13px; line-height:1.6;">Por seguridad, no compartas este código con nadie. Si no solicitaste iniciar sesión, puedes ignorar este correo.</p>
+                                            <p class="email-copy" style="margin:0 0 10px; color:#526174; font-size:13px; line-height:1.6;">{{{aviso}}}</p>
+                                            <p class="email-copy" style="margin:0; color:#526174; font-size:13px; line-height:1.6;">{{{advertencia}}}</p>
                                         </td>
                                     </tr>
                                     <tr>
@@ -355,7 +365,7 @@ namespace Galileo.DataBaseTier
             var emailRequest = new EmailRequest
             {
                 To = datos.email,
-                Subject = $"Código de verificación para {nombreAplicacion}",
+                Subject = vinculacion ? "Código para vincular su aplicación autenticadora" : $"Código de verificación para {nombreAplicacion}",
                 Body = body
             };
 

@@ -33,6 +33,49 @@ namespace Galileo.DataBaseTier
             return param;
         }
 
+        public ErrorDto Parametros2FaActualizar(Parametros2FaRequest request, string actor)
+        {
+            try
+            {
+                using var connection = new SqlConnection(_config.GetConnectionString("DefaultConnString"));
+                connection.Open();
+                using var transaction = connection.BeginTransaction();
+                var anterior = connection.QuerySingle<ParametrosDto>(
+                    "SELECT * FROM dbo.US_PARAMETROS WITH (UPDLOCK, HOLDLOCK)", transaction: transaction);
+                var actual = new ParametrosDto
+                {
+                    TFA_IND = request.TFA_IND ?? anterior.TFA_IND,
+                    TFA_METODO = request.TFA_METODO ?? anterior.TFA_METODO,
+                    APP_HABILITADA = request.APP_HABILITADA ?? anterior.APP_HABILITADA,
+                };
+                var updated = connection.QuerySingle<int>("""
+                    DECLARE @Actualizados TABLE (ID_PARAMETRO int NOT NULL);
+                    UPDATE dbo.US_PARAMETROS SET TFA_IND = @TFA_IND, TFA_METODO = @TFA_METODO,
+                        APP_HABILITADA = @APP_HABILITADA
+                    OUTPUT INSERTED.ID_PARAMETRO INTO @Actualizados
+                    WHERE ID_PARAMETRO = @Id;
+                    SELECT COUNT(*) FROM @Actualizados;
+                    """, new { actual.TFA_IND, actual.TFA_METODO, actual.APP_HABILITADA, Id = anterior.ID_PARAMETRO }, transaction);
+                if (updated != 1) throw new InvalidOperationException("No fue posible actualizar los parámetros de 2FA.");
+                var cambios = new List<string>();
+                if (anterior.TFA_IND != actual.TFA_IND) cambios.Add(actual.TFA_IND == true ? "2FA activo" : "2FA inactivo");
+                if (anterior.TFA_METODO != actual.TFA_METODO) cambios.Add($"método {actual.TFA_METODO}");
+                if (anterior.APP_HABILITADA != actual.APP_HABILITADA)
+                    cambios.Add(actual.APP_HABILITADA == true ? "autenticación por app habilitada" : "autenticación por app deshabilitada; contingencia MAIL");
+                if (cambios.Count > 0)
+                    connection.Execute("""
+                        INSERT INTO dbo.US_Bitacora (Cod_Empresa, Usuario, Fecha_Hora, Modulo, Movimiento, Detalle, APP_NOMBRE)
+                        VALUES (0, @actor, GETDATE(), '13', 'MODIFICA - WEB', @detalle, 'ProGrX_WEB')
+                        """, new { actor, detalle = "Parámetros de Seguridad: " + string.Join(", ", cambios) }, transaction);
+                transaction.Commit();
+                return new ErrorDto { Code = 0, Description = "Ok" };
+            }
+            catch (Exception ex)
+            {
+                return new ErrorDto { Code = -1, Description = ex.Message };
+            }
+        }
+
         public ErrorDto Parametros_Insertar(ParametrosDto request, string actor)
         {
             ErrorDto resp = new ErrorDto();
@@ -64,6 +107,18 @@ namespace Galileo.DataBaseTier
                     };
 
                     connection.Execute(procedure, values, transaction, commandType: CommandType.StoredProcedure);
+                    if (request.APP_HABILITADA.HasValue)
+                    {
+                        var actualizados = connection.QuerySingle<int>("""
+                            DECLARE @Actualizados TABLE (ID_PARAMETRO int NOT NULL);
+                            UPDATE dbo.US_PARAMETROS SET APP_HABILITADA = @Habilitada
+                            OUTPUT INSERTED.ID_PARAMETRO INTO @Actualizados
+                            WHERE ID_PARAMETRO = @Id;
+                            SELECT COUNT(*) FROM @Actualizados;
+                            """,
+                            new { Habilitada = request.APP_HABILITADA.Value, Id = request.ID_PARAMETRO }, transaction);
+                        if (actualizados != 1) throw new InvalidOperationException("No fue posible actualizar la autenticación por app.");
+                    }
                     const string bitacora = """
                         INSERT INTO dbo.US_Bitacora
                             (Cod_Empresa, Usuario, Fecha_Hora, Modulo, Movimiento, Detalle, APP_NOMBRE)
@@ -109,6 +164,8 @@ namespace Galileo.DataBaseTier
                 .ToList();
 
             var detalle = $"Parámetros de Seguridad: 2FA {(actual.TFA_IND == true ? "activo" : "inactivo")}, método {actual.TFA_METODO}";
+            if (actual.APP_HABILITADA.HasValue && anterior?.APP_HABILITADA != actual.APP_HABILITADA)
+                cambios.Add(actual.APP_HABILITADA.Value ? "autenticación por app habilitada" : "autenticación por app deshabilitada; contingencia MAIL");
             return cambios.Count == 0 ? detalle : $"{detalle}. Cambios: {string.Join(", ", cambios)}";
         }
 

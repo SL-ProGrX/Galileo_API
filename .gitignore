@@ -99,7 +99,11 @@ Galileo_API/Galileo_API.csproj.Backup.tmp
 /.codex-build-output
 /.codex-test-output
 /.codex
-/Galileo_API.Tests
+!/Galileo_API.Tests/
+/Galileo_API.Tests/*
+!/Galileo_API.Tests/TotpCodeTests.cs
+!/Galileo_API.Tests/TotpSecretProtectorTests.cs
+!/Galileo_API.Tests/AuthenticatorEmailChallengesTests.cs
 !/AGENTS.md
 /api-build
 /pruebas_prosoft
