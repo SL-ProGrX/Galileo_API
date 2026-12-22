@@ -271,9 +271,22 @@ namespace Galileo.DataBaseTier
             string nombreAplicacion,
             bool vinculacion = false)
         {
+            var emailRequest = CrearCorreo2FA(datos, nombreAplicacion, vinculacion);
+            return await _envioCorreoDB.QueueEmailAsync(Notificaciones, emailRequest);
+        }
+
+        private static EmailRequest CrearCorreo2FA(TfaDatosCorreo datos, string nombreAplicacion, bool vinculacion)
+        {
+            var sistema = System.Net.WebUtility.HtmlEncode(nombreAplicacion);
+            var codigo = System.Net.WebUtility.HtmlEncode(datos.codigo);
+            var asunto = $"{nombreAplicacion} | {(vinculacion ? "Vincular app" : "Inicio de sesión")}";
+            var titulo = vinculacion ? "Vincular aplicación autenticadora" : "Código para iniciar sesión";
+            var proceso = vinculacion ? "VINCULACIÓN DE APP" : "INICIO DE SESIÓN";
+            var colorSistema = string.Equals(nombreAplicacion, "SSecurity", StringComparison.OrdinalIgnoreCase)
+                ? "#8a4b09" : "#244d78";
             var descripcion = vinculacion
-                ? $"Se solicitó vincular una aplicación autenticadora en {nombreAplicacion}. Ingresa este código en la pantalla de vinculación:"
-                : $"Se solicitó un código para completar el inicio de sesión en {nombreAplicacion}. Ingresa este código en la pantalla de verificación:";
+                ? $"Se solicitó vincular una aplicación autenticadora en {sistema}. Ingresa este código en la pantalla de vinculación:"
+                : $"Se solicitó iniciar sesión en {sistema}. Ingresa este código en la pantalla de verificación:";
             var aviso = vinculacion
                 ? "El código vence en cinco minutos. Si no solicitaste vincular una app, puedes ignorar este correo."
                 : "Selecciona y copia el código. Al pegarlo en la aplicación, la verificación comienza automáticamente.";
@@ -289,9 +302,8 @@ namespace Galileo.DataBaseTier
                     <meta http-equiv="X-UA-Compatible" content="IE=edge">
                     <meta name="color-scheme" content="light dark">
                     <meta name="supported-color-schemes" content="light dark">
-                    <title>Código de verificación {{{nombreAplicacion}}}</title>
+                    <title>{{{sistema}}} · {{{titulo}}}</title>
                     <style>
-                        .logo-dark, .system-logo-dark { display:none !important; max-height:0; overflow:hidden; }
                         @media (prefers-color-scheme: dark) {
                             .email-body { background-color:#111827 !important; color:#e5e7eb !important; }
                             .email-card, .email-header { background-color:#1f2937 !important; border-color:#374151 !important; }
@@ -299,16 +311,12 @@ namespace Galileo.DataBaseTier
                             .email-code-surface { background-color:#26364a !important; border-color:#40546d !important; }
                             .email-code { color:#ffffff !important; }
                             .email-footer { background-color:#17212f !important; border-color:#374151 !important; }
-                            .system-logo-light { display:none !important; max-height:0 !important; }
-                            .system-logo-dark { display:block !important; max-height:none !important; }
-                            .logo-light { display:none !important; max-height:0 !important; }
-                            .logo-dark { display:block !important; max-height:none !important; }
                         }
                     </style>
                 </head>
                 <body class="email-body" style="margin:0; padding:0; background-color:#f3f5f8; font-family:Arial, Helvetica, sans-serif; color:#243247;">
                     <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:transparent;">
-                        {{{(vinculacion ? "Tu código para vincular la aplicación autenticadora." : $"Tu código para completar el inicio de sesión en {nombreAplicacion}.")}}}
+                        {{{sistema}}} · {{{titulo}}}. Ingresa el código en la pantalla correspondiente.
                     </div>
                     <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="width:100%; background-color:#f3f5f8;">
                         <tr>
@@ -316,18 +324,18 @@ namespace Galileo.DataBaseTier
                                 <table class="email-card" role="presentation" width="600" border="0" cellspacing="0" cellpadding="0" style="width:100%; max-width:600px; background-color:#ffffff; border:1px solid #dce3ec; border-radius:12px; overflow:hidden;">
                                     <tr>
                                         <td class="email-header" align="center" style="padding:28px 24px 22px; background-color:#ffffff;">
-                                            <img class="logo-light" src="https://www.progrxweb.com/images/progrx-logo.png" width="210" alt="ProGrX" style="display:block; width:210px; max-width:100%; height:auto; border:0;">
-                                            <img class="logo-dark" src="https://www.progrxweb.com/images/progrx-small.png" width="150" alt="ProGrX" style="display:none; width:150px; max-width:100%; height:auto; border:0;">
+                                            <span class="email-copy" style="color:#243247; font-size:24px; font-weight:bold; letter-spacing:-0.5px;">ProGrX</span>
                                         </td>
                                     </tr>
                                     <tr>
-                                        <td align="center" style="padding:17px 24px; background-color:#244d78;">
-                                            <p style="margin:0; color:#ffffff; font-size:12px; font-weight:bold; letter-spacing:1.5px; text-transform:uppercase;">{{{nombreAplicacion}}} · Verificación de acceso</p>
+                                        <td align="center" style="padding:18px 24px; background-color:{{{colorSistema}}};">
+                                            <p style="margin:0 0 4px; color:#ffffff; font-size:20px; font-weight:bold;">{{{sistema}}}</p>
+                                            <p style="margin:0; color:#ffffff; font-size:12px; font-weight:bold; letter-spacing:1px;">{{{proceso}}}</p>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td style="padding:32px 36px 12px;">
-                                            <h1 style="margin:0 0 14px; color:#1f2937; font-size:23px; line-height:1.3; font-weight:700;">Verificación en dos pasos</h1>
+                                            <h1 class="email-copy" style="margin:0 0 14px; color:#1f2937; font-size:23px; line-height:1.3; font-weight:700;">{{{titulo}}}</h1>
                                             <p class="email-copy" style="margin:0; color:#526174; font-size:15px; line-height:1.6;">{{{descripcion}}}</p>
                                         </td>
                                     </tr>
@@ -337,7 +345,7 @@ namespace Galileo.DataBaseTier
                                                 <tr>
                                                     <td align="center" style="padding:18px 12px;">
                                                         <p class="email-code-label" style="margin:0 0 8px; color:#526174; font-size:12px; font-weight:bold; letter-spacing:1px; text-transform:uppercase;">Código de verificación</p>
-                                                        <p class="email-code" style="margin:0; color:#173f6b; font-size:34px; line-height:1.2; font-weight:bold; letter-spacing:8px;">{{{datos.codigo}}}</p>
+                                                        <p class="email-code" style="margin:0; color:#173f6b; font-size:34px; line-height:1.2; font-weight:bold; letter-spacing:8px;">{{{codigo}}}</p>
                                                     </td>
                                                 </tr>
                                             </table>
@@ -351,7 +359,7 @@ namespace Galileo.DataBaseTier
                                     </tr>
                                     <tr>
                                         <td class="email-footer" align="center" style="padding:18px 24px; background-color:#f7f8fa; border-top:1px solid #e5e9ef;">
-                                            <table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin:0 auto;"><tr><td align="right" valign="middle" style="padding:0 4px 0 0;"><img class="system-logo-light" src="https://www.progrxweb.com/images/system-logic.png" width="78" alt="System Logic" style="display:block; width:78px; max-width:100%; height:auto; border:0;"><img class="system-logo-dark" src="https://www.progrxweb.com/images/system-logic-white.png" width="78" alt="System Logic" style="display:none; width:78px; max-width:100%; height:auto; border:0;"></td><td valign="middle" style="padding:0 0 0 4px; color:#738096; font-size:12px; line-height:1.5;">ProGrX &copy; {{{DateTime.Now.Year}}}</td></tr></table>
+                                            <span class="email-copy" style="color:#738096; font-size:12px; line-height:1.5;">System Logic · ProGrX &copy; {{{DateTime.Now.Year}}}</span>
                                         </td>
                                     </tr>
                                 </table>
@@ -362,14 +370,13 @@ namespace Galileo.DataBaseTier
                 </html>
                 """;
 
-            var emailRequest = new EmailRequest
+            return new EmailRequest
             {
                 To = datos.email,
-                Subject = vinculacion ? "Código para vincular su aplicación autenticadora" : $"Código de verificación para {nombreAplicacion}",
+                Subject = asunto,
                 Body = body
             };
 
-            return await _envioCorreoDB.QueueEmailAsync(Notificaciones, emailRequest);
         }
     }
 }
