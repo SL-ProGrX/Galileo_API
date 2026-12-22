@@ -295,7 +295,7 @@ public sealed class AuthBL
         {
             0 => null,
             2 => InvalidCredentials(),
-            _ => AuthenticationFailure("validar las credenciales", login.Description),
+            _ => AuthenticationFailure("validar las credenciales"),
         };
     }
 
@@ -403,7 +403,7 @@ public sealed class AuthBL
             IsSSecurity(application) ? "SSecurity" : GalileoDisplayName);
         if (sent.Code != 0)
         {
-            return AuthenticationFailure("enviar el código de verificación", sent.Description);
+            return AuthenticationFailure("enviar el código de verificación");
         }
 
         var challenge = _sessionStore.CreateChallenge(user, application, new[] { method });
@@ -588,7 +588,7 @@ public sealed class AuthBL
     {
         var validation = _logonDb.TFA_Codigo_Validar(challenge.User.Usuario, request.Codigo.Trim());
         if (validation.Code is null or < 0)
-            return AuthenticationFailure("validar el código de verificación", validation.Description);
+            return AuthenticationFailure("validar el código de verificación");
         if (validation.Code == 3)
             return new AuthResponseDto { Status = InvalidChallengeStatus };
         if (validation.Code != 1)
@@ -689,7 +689,7 @@ public sealed class AuthBL
             resendSucceeded = response.Code == 0;
             return response.Code == 0
                 ? new AuthResponseDto { Status = "mfaResent" }
-                : AuthenticationFailure("reenviar el código de verificación", response.Description);
+                : AuthenticationFailure("reenviar el código de verificación");
         }
         catch (Exception ex) when (ex is SqlException or InvalidOperationException)
         {
@@ -1151,9 +1151,9 @@ public sealed class AuthBL
         return AuthenticationUnavailable("No fue posible completar la operación. Inténtelo nuevamente.");
     }
 
-    private AuthResponseDto AuthenticationFailure(string operation, string? detail)
+    private AuthResponseDto AuthenticationFailure(string operation)
     {
-        _logger?.LogError("No fue posible {Operation}. Detalle: {Detail}", operation, detail);
+        _logger?.LogError("No fue posible {Operation}.", operation);
         return AuthenticationUnavailable("No fue posible completar la operación. Inténtelo nuevamente.");
     }
 
