@@ -5,6 +5,7 @@ using Galileo.Models;
 using Galileo.Models.ERROR;
 using Galileo.Models.Security;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Data.SqlClient;
 using Galileo.Models.Auth;
 using System.Security.Claims;
 using Galileo_API.Extensions;
@@ -77,7 +78,7 @@ namespace Galileo.Controllers
             {
                 if (!new SeguridadPortalBl(_config).EsAdminPortal(actor)) return Forbid();
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is SqlException or InvalidOperationException)
             {
                 return StatusCode(StatusCodes.Status503ServiceUnavailable,
                     new { message = "No fue posible validar los permisos para actualizar el 2FA." });
