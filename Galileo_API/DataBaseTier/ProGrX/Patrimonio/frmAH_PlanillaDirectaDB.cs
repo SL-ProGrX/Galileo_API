@@ -125,39 +125,39 @@ SELECT dbo.fxPat_Planillas_Comprobante(
             const int tiempoEsperaSegundos = 600;
 
             const string sqlSube = @"
-exec spPAT_PlanillaDirecta_Sube
-    @Institucion,
-    @Documento,
-    @Proceso,
-    @Tipo,
-    @Cedula,
-    @Monto,
-    @Usuario,
-    @Linea,
-    @Inicializa,
-    @Nombre;";
+                exec spPAT_PlanillaDirecta_Sube
+                    @Institucion,
+                    @Documento,
+                    @Proceso,
+                    @Tipo,
+                    @Cedula,
+                    @Monto,
+                    @Usuario,
+                    @Linea,
+                    @Inicializa,
+                    @Nombre;";
 
             const string sqlConsulta = @"
-exec spPAT_PlanillaDirecta_Consulta
-    @Institucion,
-    @Documento,
-    @Proceso,
-    @Tipo,
-    @Usuario,
-    1,
-    @Nombre;";
+                exec spPAT_PlanillaDirecta_Consulta
+                    @Institucion,
+                    @Documento,
+                    @Proceso,
+                    @Tipo,
+                    @Usuario,
+                    1,
+                    @Nombre;";
 
             try
             {
-                using var conn = DbHelper.OpenConnection(_portalDb, codEmpresa);
-                conn.Open();
+                await using var conn = DbHelper.OpenConnection(_portalDb, codEmpresa);
+                await conn.OpenAsync();
 
                 if (Ah_PlanillaDirecta_EstaAplicada(conn, request!.num_doc.Trim()))
                 {
                     return DbHelper.CreateErrorResponse(MensajeYaAplicada, -1, response);
                 }
 
-                using var transaction = conn.BeginTransaction();
+                await using var transaction = await conn.BeginTransactionAsync();
 
                 try
                 {
@@ -223,12 +223,12 @@ exec spPAT_PlanillaDirecta_Consulta
                         commandType: CommandType.Text);
                     response = cargados.ToList();
 
-                    transaction.Commit();
+                    await transaction.CommitAsync();
                     return DbHelper.CreateOkResponse(response);
                 }
                 catch
                 {
-                    transaction.Rollback();
+                    await transaction.RollbackAsync();
                     throw;
                 }
             }
