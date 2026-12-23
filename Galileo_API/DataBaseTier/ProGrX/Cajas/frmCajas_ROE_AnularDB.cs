@@ -162,10 +162,10 @@ namespace Galileo.DataBaseTier
         {
             const string sql = "spCajas_ROE_Anula";
             var connectionString = _portalDb.ObtenerDbConnStringEmpresa(CodEmpresa);
-            var result = DbHelper.ExecuteStoredProcedureSingle<int>(
+            var result = DbHelper.ExecuteStoredProcedureSingle<CajasRoeAnularResultado>(
                 connectionString,
                 sql,
-                0,
+                null,
                 new
                 {
                     roe,
@@ -173,9 +173,15 @@ namespace Galileo.DataBaseTier
                     usuario
                 });
 
-            return result.Code == 0
+            if (result.Code != 0)
+            {
+                return DbHelper.ErrorResponse(result.Description ?? "Error desconocido", result.Code ?? -1);
+            }
+
+            // El SP no lanza excepción al rechazar: devuelve Pass = 0 y el motivo en Mensaje.
+            return result.Result is { Pass: not 0 }
                 ? DbHelper.CreateOkResponse()
-                : DbHelper.ErrorResponse(result.Description ?? "Error desconocido", result.Code ?? -1);
+                : DbHelper.ErrorResponse(result.Result?.Mensaje ?? "No fue posible realizar la anulación.", -1);
         }
     }
 }

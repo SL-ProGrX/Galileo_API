@@ -30,6 +30,22 @@ public sealed class AuthSessionStoreTests
 {
     private static AuthUserDto User => new() { UserId = 7, Usuario = "tester", Nombre = "Test User" };
 
+    [Theory]
+    [InlineData(AuthApplications.Galileo, AuthApplications.SSecurity)]
+    [InlineData(AuthApplications.SSecurity, AuthApplications.Galileo)]
+    public void Enrollment_challenge_cannot_be_used_by_another_application(string application, string otherApplication)
+    {
+        var store = new AuthSessionStore();
+        var challenge = store.CreateChallenge(User, application, new[] { "APP" }, "appEnrollment");
+
+        Assert.False(store.TryGetChallenge(challenge.Token, otherApplication, out _));
+        Assert.False(store.TryConsumeChallenge(challenge.Token, otherApplication, out _));
+        Assert.True(store.TryGetChallenge(challenge.Token, application, out var found));
+        Assert.Equal("appEnrollment", found.Purpose);
+        Assert.True(store.TryConsumeChallenge(challenge.Token, application, out _));
+        Assert.False(store.TryConsumeChallenge(challenge.Token, application, out _));
+    }
+
     [Fact]
     public void Refresh_token_can_be_rotated_only_once()
     {

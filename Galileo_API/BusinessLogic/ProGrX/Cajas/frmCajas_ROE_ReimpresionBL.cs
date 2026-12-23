@@ -27,5 +27,10 @@ namespace Galileo_API.BusinessLogic.ProGrX.Cajas
         {
             return _db.CajasRoe_Imprime(codEmpresa, param);
         }
+
+        public ErrorDto<byte[]> CajasRoe_Boletas_Lote(int codEmpresa, CajasRoeBoletasLoteRequest request)
+        {
+            return _db.CajasRoe_Boletas_Lote(codEmpresa, request);
+        }
     }
 }

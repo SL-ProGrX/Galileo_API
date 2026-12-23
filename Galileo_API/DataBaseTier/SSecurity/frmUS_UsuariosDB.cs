@@ -74,6 +74,48 @@ namespace Galileo.DataBaseTier
         /// </summary>
         /// <param name="usuarioDto"></param>
         /// <returns></returns>
+        public ErrorDto<UsuarioModel> Usuario2FaActualizar(Usuario2FaRequest request, string actor)
+        {
+            try
+            {
+                using var connection = new SqlConnection(_config.GetConnectionString(connectionStringName));
+                connection.Open();
+                using var transaction = connection.BeginTransaction();
+                var global = connection.QuerySingle<bool?>(
+                    "SELECT ISNULL(TFA_IND, 0) FROM dbo.US_PARAMETROS WITH (UPDLOCK, HOLDLOCK)", transaction: transaction);
+                if (global != false) throw new InvalidOperationException("El 2FA general está activo; no se puede modificar el del usuario.");
+                var usuario = connection.QuerySingleOrDefault<UsuarioModel>("""
+                    SELECT USUARIO AS UserName, UserID AS UserId, TFA_IND AS tfa_ind, TFA_METODO AS tfa_metodo
+                    FROM dbo.US_USUARIOS WITH (UPDLOCK, HOLDLOCK) WHERE UserID = @UserId
+                    """, new { request.UserId }, transaction)
+                    ?? throw new InvalidOperationException("No se encontró el usuario.");
+                var activo = request.TfaInd ?? usuario.tfa_ind ?? false;
+                var metodo = request.TfaMetodo?.Trim().ToUpperInvariant() ?? usuario.tfa_metodo;
+                if (activo && !MfaPolicy.EsMetodoValido(metodo))
+                    throw new InvalidOperationException("Para activar el 2FA del usuario debe indicar el método MAIL o APP.");
+                var actualizado = connection.QuerySingle<int>("""
+                    DECLARE @Actualizados TABLE (Marca int NOT NULL);
+                    UPDATE dbo.US_USUARIOS SET TFA_IND = @Activo, TFA_METODO = @Metodo
+                    OUTPUT 1 INTO @Actualizados WHERE UserID = @UserId;
+                    SELECT COUNT(*) FROM @Actualizados;
+                    """, new { Activo = activo, Metodo = metodo, request.UserId }, transaction);
+                if (actualizado != 1) throw new InvalidOperationException("No fue posible actualizar el 2FA del usuario.");
+                if (usuario.tfa_ind != activo || !string.Equals(usuario.tfa_metodo, metodo, StringComparison.Ordinal))
+                    connection.Execute("""
+                        INSERT INTO dbo.US_Bitacora (Cod_Empresa, Usuario, Fecha_Hora, Modulo, Movimiento, Detalle, APP_NOMBRE)
+                        VALUES (0, @Actor, GETDATE(), '13', 'MODIFICA - WEB', @Detalle, 'ProGrX_WEB')
+                        """, new { Actor = actor, Detalle = $"2FA del usuario {usuario.UserName}: {(activo ? "activo" : "inactivo")}, método {metodo}" }, transaction);
+                usuario.tfa_ind = activo;
+                usuario.tfa_metodo = metodo;
+                transaction.Commit();
+                return DbHelper.CreateOkResponse(usuario);
+            }
+            catch (Exception ex)
+            {
+                return DbHelper.CreateErrorResponse<UsuarioModel>(ex.Message);
+            }
+        }
+
         public ErrorDto UsuarioGuardarActualizar(UsuarioModel usuarioDto, bool adminView, bool dirGlobal, bool adminPortal)
         {
             ErrorDto resp = new ErrorDto();
@@ -191,9 +233,10 @@ namespace Galileo.DataBaseTier
                 }
             }
             else if (usuario.tfa_ind == true &&
-                !string.Equals(usuario.tfa_metodo?.Trim(), "MAIL", StringComparison.OrdinalIgnoreCase))
+                !string.Equals(usuario.tfa_metodo?.Trim(), "MAIL", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(usuario.tfa_metodo?.Trim(), "APP", StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("El único método de 2FA disponible es MAIL.");
+                throw new InvalidOperationException("El método de 2FA debe ser MAIL o APP.");
             }
         }
 

@@ -49,6 +49,7 @@ namespace Galileo_API.Models.ProGrX.Cajas
         public string? canton { get; set; }
         public string? distrito { get; set; }
 
+        public string? cod_pais { get; set; }
         public string? cod_provincia { get; set; }
         public string? cod_canton { get; set; }
         public string? cod_distrito { get; set; }

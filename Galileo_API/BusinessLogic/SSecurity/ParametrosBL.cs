@@ -22,5 +22,10 @@ namespace Galileo.BusinessLogic
         {
             return new ParametrosDB(_config).Parametros_Insertar(request, actor);
         }
+
+        public ErrorDto Parametros2FaActualizar(Parametros2FaRequest request, string actor)
+        {
+            return new ParametrosDB(_config).Parametros2FaActualizar(request, actor);
+        }
     }
 }

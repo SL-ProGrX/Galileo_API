@@ -78,6 +78,38 @@ namespace Galileo_API.DataBaseTier.ProGrX_Nucleo
         }
 
         /// <summary>
+        /// Ejecuta spSUGEF_ROM_Monitor_Forma_Pago_Linea para obtener una línea de forma de pago.
+        /// </summary>
+        public ErrorDto<SugefRomMonitorFormaPagoLineaResult?> SUGEF_ROM_Monitor_Forma_Pago_Linea(int codEmpresa, int lineaId, string tipoDoc, string numDoc)
+        {
+            return DbHelper.WithConn(_portalDb, codEmpresa, conn =>
+            {
+                var param = new { LineaId = lineaId, TipoDoc = tipoDoc, NumDoc = numDoc };
+                return conn.QueryFirstOrDefault<SugefRomMonitorFormaPagoLineaResult>(
+                    "spSUGEF_ROM_Monitor_Forma_Pago_Linea",
+                    param,
+                    commandType: CommandType.StoredProcedure
+                );
+            });
+        }
+
+        /// <summary>
+        /// Ejecuta spSUGEF_ROM_Monitor_Verifica para registrar la verificación de un ROM.
+        /// </summary>
+        public ErrorDto<SugefRomMonitorVerificaResult?> SUGEF_ROM_Monitor_Verifica(int codEmpresa, SugefRomMonitorVerificaParams param)
+        {
+            return DbHelper.WithConn(_portalDb, codEmpresa, conn =>
+            {
+                var dbParam = new { ROMId = param.RomId, param.Usuario };
+                return conn.QueryFirstOrDefault<SugefRomMonitorVerificaResult>(
+                    "spSUGEF_ROM_Monitor_Verifica",
+                    dbParam,
+                    commandType: CommandType.StoredProcedure
+                );
+            });
+        }
+
+        /// <summary>
         /// Lista las entidades de pago activas.
         /// </summary>
         public ErrorDto<List<DropDownListaGenericaModel>> SUGEF_EntidadesPago_Lista(int codEmpresa)

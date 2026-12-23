@@ -27,70 +27,31 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
         }
 
         /// <summary>
-        /// Consulta la sesión indicada o recupera la sesión activa del contexto de caja.
+        /// Consulta la sesión indicada o la sesión activa del usuario en la caja y apertura.
         /// </summary>
         /// <param name="connection">Conexión activa a la empresa.</param>
-        /// <param name="sesionId">Identificador de la sesión almacenada en el cliente.</param>
+        /// <param name="sesionId">Identificador de la sesión; 0 para localizar la activa.</param>
         /// <param name="caja">Código de la caja abierta.</param>
         /// <param name="usuario">Usuario que opera la caja.</param>
         /// <param name="apertura">Número de apertura vigente.</param>
-        /// <param name="identificacion">Identificación de respaldo para localizar la sesión.</param>
         /// <returns>Datos de la sesión encontrada; de lo contrario, null.</returns>
         private static CajasSesionDto? ConsultarSesion(
             SqlConnection connection,
             int sesionId,
             string caja,
             string usuario,
-            int apertura,
-            string identificacion)
+            int apertura)
         {
-            if (sesionId <= 0)
-            {
-                const string sqlSesionActiva = @"
-                    SELECT TOP 1 *
-                    FROM CAJAS_SESION
-                    WHERE cod_usuario = @Usuario
-                      AND estado = 1
-                      AND (@Caja = '' OR cod_caja = @Caja)
-                      AND (@Apertura <= 0 OR cod_apertura = @Apertura)
-                    ORDER BY id_sesion DESC";
-
-                var sesionActiva = connection.QueryFirstOrDefault<CajasSesionDto>(
-                    sqlSesionActiva,
-                    new { Usuario = usuario, Caja = caja, Apertura = apertura });
-
-                if (sesionActiva != null)
-                {
-                    return sesionActiva;
-                }
-            }
-
             var parameters = new DynamicParameters();
             parameters.Add("@SesionId", sesionId, DbType.Int32);
             parameters.Add("@Caja", caja, DbType.String);
             parameters.Add("@Usuario", usuario, DbType.String);
             parameters.Add("@Apertura", apertura, DbType.Int32);
 
-            var result = connection.QueryFirstOrDefault<CajasSesionDto>(
+            return connection.QueryFirstOrDefault<CajasSesionDto>(
                 "spCajas_Sesion_Info",
                 parameters,
                 commandType: CommandType.StoredProcedure);
-
-            if (result == null && !string.IsNullOrWhiteSpace(identificacion))
-            {
-                const string sql = @"
-                    SELECT TOP 1 *
-                    FROM CAJAS_SESION
-                    WHERE cod_usuario = @Usuario
-                      AND estado = 1
-                      AND identificacion = @Identificacion";
-
-                result = connection.QueryFirstOrDefault<CajasSesionDto>(
-                    sql,
-                    new { Usuario = usuario, Identificacion = identificacion });
-            }
-
-            return result;
         }
 
         /// <summary>
@@ -101,19 +62,17 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
         /// <param name="caja"></param>
         /// <param name="usuario"></param>
         /// <param name="apertura"></param>
-        /// <param name="identificacion"></param>
         /// <returns></returns>
         public ErrorDto<CajasSesionDto> Cajas_Sesion_Obtener(
             int codEmpresa,
             int sesionId,
             string caja,
             string usuario,
-            int apertura,
-            string identificacion)
+            int apertura)
         {
             var response = DbHelper.WithConn(_portalDb, codEmpresa, connection =>
             {
-                return ConsultarSesion(connection, sesionId, caja, usuario, apertura, identificacion);
+                return ConsultarSesion(connection, sesionId, caja, usuario, apertura);
             });
 
             if (response.Code == 0 && response.Result == null)
