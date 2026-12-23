@@ -43,6 +43,8 @@ namespace Galileo_API.Controllers.ProGrX.Cajas
         [Authorize]
         [ValidateAntiForgeryToken]
         [HttpPost("CajasRoe_Boletas_Lote")]
+        [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ErrorDto<byte[]?>), StatusCodes.Status200OK)]
         public IActionResult CajasRoe_Boletas_Lote(int codEmpresa, [FromBody] CajasRoeBoletasLoteRequest request)
         {
             var response = _bl.CajasRoe_Boletas_Lote(codEmpresa, request);
