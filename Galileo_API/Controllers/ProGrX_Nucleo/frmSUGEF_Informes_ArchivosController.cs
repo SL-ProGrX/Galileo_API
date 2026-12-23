@@ -33,9 +33,9 @@ namespace Galileo.Controllers
         [Authorize]
         [ValidateAntiForgeryToken]
         [HttpPost("SUGEFInformesArchivos_Corte_Procesar")]
-        public ErrorDto SUGEFInformesArchivos_Corte_Procesar(int CodEmpresa, string Usuario, DateTime Corte, string Descripcion, DateTime RngInicio, DateTime RngCorte)
+        public ErrorDto SUGEFInformesArchivos_Corte_Procesar(int CodEmpresa, string Usuario, DateTime Corte, string? Descripcion, DateTime RngInicio, DateTime RngCorte)
         {
-            return _bl.SUGEFInformesArchivos_Corte_Procesar(CodEmpresa, Usuario, Corte, Descripcion, RngInicio, RngCorte);
+            return _bl.SUGEFInformesArchivos_Corte_Procesar(CodEmpresa, Usuario, Corte, Descripcion ?? string.Empty, RngInicio, RngCorte);
         }
 
         [Authorize]
