@@ -1,7 +1,10 @@
 ﻿using Dapper;
 using Galileo.DataBaseTier;
+using Galileo.Models;
 using Galileo.Models.ERROR;
 using Galileo_API.Models.ProGrX.Cajas;
+using Microsoft.AspNetCore.Mvc;
+using Newtonsoft.Json;
 using System.Text;
 using System.Data;
 
@@ -9,11 +12,82 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
 {
     public class FrmCajasRoeReimpresionDB
     {
+        private const string ReporteBoleta = "Cajas_ROE_Boleta";
+
         private readonly PortalDB _portalDb;
+        private readonly MReportingServicesDB _reporting;
 
         public FrmCajasRoeReimpresionDB(IConfiguration config)
         {
             _portalDb = new PortalDB(config);
+            _reporting = new MReportingServicesDB(config);
+        }
+
+        /// <summary>
+        /// Genera las boletas de los ROE indicados y las une en un solo PDF.
+        /// </summary>
+        /// <param name="codEmpresa">Código de la empresa.</param>
+        /// <param name="request">ROE a imprimir y datos del encabezado del reporte.</param>
+        /// <returns>Bytes del PDF combinado.</returns>
+        public ErrorDto<byte[]> CajasRoe_Boletas_Lote(int codEmpresa, CajasRoeBoletasLoteRequest request)
+        {
+            if (request.Roes.Count == 0)
+            {
+                return ErrorBoletas("No se recibieron ROE para generar el reporte.");
+            }
+
+            try
+            {
+                var pdfs = new List<byte[]>();
+
+                foreach (var idRoe in request.Roes.Distinct())
+                {
+                    var reporte = _reporting.ReporteRDLC_v2(CrearReporteBoleta(codEmpresa, idRoe, request));
+
+                    if (reporte is not FileContentResult { FileContents.Length: > 0 } archivo)
+                    {
+                        var detalle = ((reporte as ObjectResult)?.Value as ErrorDto)?.Description;
+                        return ErrorBoletas($"No fue posible generar la boleta del ROE Id: {idRoe}. {detalle}".Trim());
+                    }
+
+                    pdfs.Add(archivo.FileContents);
+                }
+
+                return new ErrorDto<byte[]>
+                {
+                    Code = 0,
+                    Result = MProGrXAuxiliarDB.CombinarBytesPdfSharp(pdfs.ToArray())
+                };
+            }
+            catch (Exception ex)
+            {
+                return ErrorBoletas(ex.Message);
+            }
+        }
+
+        private static ErrorDto<byte[]> ErrorBoletas(string descripcion) =>
+            new() { Code = -1, Description = descripcion };
+
+        private static FrmReporteGlobal CrearReporteBoleta(int codEmpresa, int idRoe, CajasRoeBoletasLoteRequest request)
+        {
+            var parametros = new
+            {
+                Fecha = request.Fecha,
+                Usuario = $"Usuario : {request.Usuario.ToUpperInvariant()}",
+                Empresa = request.Empresa,
+                SubTitulo = $"ROE ID: {idRoe}",
+                filtros = $" WHERE vCajas_ROE.ID_ROE = '{idRoe}'"
+            };
+
+            return new FrmReporteGlobal
+            {
+                codEmpresa = codEmpresa,
+                parametros = JsonConvert.SerializeObject(parametros),
+                nombreReporte = ReporteBoleta,
+                usuario = request.Usuario,
+                cod_reporte = "P",
+                folder = "Cajas"
+            };
         }
 
         /// <summary>

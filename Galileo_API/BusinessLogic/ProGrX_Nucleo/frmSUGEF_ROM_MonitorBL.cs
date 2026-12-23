@@ -34,6 +34,16 @@ namespace Galileo_API.BusinessLogic.ProGrX_Nucleo
             return _db.SUGEF_ROM_Monitor_Forma_Pago(codEmpresa, corte, tipoDoc, numDoc);
         }
 
+        public ErrorDto<SugefRomMonitorFormaPagoLineaResult?> SUGEF_ROM_Monitor_Forma_Pago_Linea(int codEmpresa, int lineaId, string tipoDoc, string numDoc)
+        {
+            return _db.SUGEF_ROM_Monitor_Forma_Pago_Linea(codEmpresa, lineaId, tipoDoc, numDoc);
+        }
+
+        public ErrorDto<SugefRomMonitorVerificaResult?> SUGEF_ROM_Monitor_Verifica(int codEmpresa, SugefRomMonitorVerificaParams param)
+        {
+            return _db.SUGEF_ROM_Monitor_Verifica(codEmpresa, param);
+        }
+
         public ErrorDto<List<DropDownListaGenericaModel>> SUGEF_EntidadesPago_Lista(int codEmpresa)
         {
             return _db.SUGEF_EntidadesPago_Lista(codEmpresa);

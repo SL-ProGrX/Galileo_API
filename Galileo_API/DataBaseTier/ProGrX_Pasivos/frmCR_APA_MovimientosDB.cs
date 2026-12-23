@@ -243,7 +243,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Pasivos
                 !string.IsNullOrWhiteSpace(usuario))
             {
                 reporte = _mRecibos
-                    .sbImprimeRecibo(codEmpresa, tipoDocumento, codTransaccion, usuario)?
+                    .sbImprimeRecibo(codEmpresa, codTransaccion, tipoDocumento, usuario)?
                      .Result ?? reporte;
             }
 
