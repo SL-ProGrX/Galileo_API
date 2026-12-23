@@ -28,6 +28,13 @@
         public string Maquina { get; set; } = string.Empty;
     }
 
+    public class Usuario2FaRequest
+    {
+        public int? UserId { get; set; }
+        public bool? TfaInd { get; set; }
+        public string? TfaMetodo { get; set; }
+    }
+
     public class UsuarioClienteAsignaDto
     {
         public int? CodigoEmpresa { get; set; }

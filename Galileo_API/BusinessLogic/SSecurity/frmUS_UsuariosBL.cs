@@ -40,6 +40,11 @@ namespace Galileo.BusinessLogic
             return UsuariosDB.UsuarioConsultar(paramUsuario, codEmpresa, AdminView, DirGlobal);
         }
 
+        public ErrorDto<UsuarioModel> Usuario2FaActualizar(Usuario2FaRequest request, string actor)
+        {
+            return UsuariosDB.Usuario2FaActualizar(request, actor);
+        }
+
         public ErrorDto UsuarioGuardarActualizar(UsuarioModel usuarioDto, bool adminView, bool dirGlobal, bool adminPortal)
         {
             return UsuariosDB.UsuarioGuardarActualizar(usuarioDto, adminView, dirGlobal, adminPortal);

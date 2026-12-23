@@ -40,6 +40,8 @@ public sealed class AuthResponseDto
     public DateTime? ExpiresAtUtc { get; init; }
     public AuthUserDto? User { get; init; }
     public string? ChallengeToken { get; init; }
+    public string? AuthenticatorSecret { get; init; }
+    public string? AuthenticatorUri { get; init; }
     public DateTime? ChallengeExpiresAtUtc { get; init; }
     public int? RetryAfterSeconds { get; init; }
     public IReadOnlyCollection<string> Methods { get; init; } = Array.Empty<string>();

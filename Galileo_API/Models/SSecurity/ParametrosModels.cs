@@ -1,4 +1,6 @@
-﻿namespace Galileo.Models.Security
+﻿using System.Text.Json.Serialization;
+
+namespace Galileo.Models.Security
 {
     public class ParametrosDto
     {
@@ -15,5 +17,15 @@
         public int? KEY_NUMCHAR { get; set; }
         public bool? TFA_IND { get; set; }
         public string? TFA_METODO { get; set; }
+        [JsonPropertyName("apP_HABILITADA")]
+        public bool? APP_HABILITADA { get; set; }
+    }
+
+    public class Parametros2FaRequest
+    {
+        public bool? TFA_IND { get; set; }
+        public string? TFA_METODO { get; set; }
+        [JsonPropertyName("apP_HABILITADA")]
+        public bool? APP_HABILITADA { get; set; }
     }
 }
