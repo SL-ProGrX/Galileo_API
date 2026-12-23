@@ -613,6 +613,25 @@ namespace Galileo_API.BusinessLogic.ProGrX_EstudioCrd
             return _db.Prea_frmPreaEstudiov2_Refundiciones_Actualizar(codEmpresa, request, cod_garantia, fechaFormaliza);
         }
 
+        public ErrorDto<FrmPreaEstudiov2RefundicionesResponse> Prea_frmPreaEstudiov2_Refundiciones_SeleccionarTodo(
+            int codEmpresa,
+            FrmPreaEstudiov2RefundicionesSeleccionRequest request,
+            string cod_garantia)
+        {
+            if (string.IsNullOrWhiteSpace(request?.cod_preanalisis) ||
+                request.operaciones is not { Length: > 0 } || request.operaciones.Any(id => id <= 0))
+            {
+                return new ErrorDto<FrmPreaEstudiov2RefundicionesResponse>
+                {
+                    Code = -1,
+                    Description = "Indique el expediente y las operaciones que desea actualizar.",
+                    Result = new FrmPreaEstudiov2RefundicionesResponse()
+                };
+            }
+
+            return _db.Prea_frmPreaEstudiov2_Refundiciones_SeleccionarTodo(codEmpresa, request, cod_garantia);
+        }
+
         /// <summary>
         /// Actualiza los checkboxes Aplica / Apl_Mora de una fila de refundición.
         /// </summary>
