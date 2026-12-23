@@ -67,7 +67,7 @@ namespace Galileo_API.Controllers.ProGrX.Patrimonio
             Response.Headers.CacheControl = "no-store";
             HttpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
 
-            async Task InformarAvance(int procesadas)
+            async Task EscribirEventoAsync<T>(T evento)
             {
                 if (cancellationToken.IsCancellationRequested)
                 {
@@ -76,27 +76,26 @@ namespace Galileo_API.Controllers.ProGrX.Patrimonio
 
                 try
                 {
-                    await Response.WriteAsync(
-                        JsonSerializer.Serialize(new { procesadas }) + "\n", cancellationToken);
+                    var linea = JsonSerializer.Serialize(evento, OpcionesJsonProgreso);
+                    await Response.WriteAsync(linea + "\n", cancellationToken);
                     await Response.Body.FlushAsync(cancellationToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    // La desconexión del visor no interrumpe la transacción de carga.
+                    // El cliente cerró la conexión mientras se enviaba el evento.
                 }
                 catch (System.IO.IOException)
                 {
-                    // La respuesta de progreso puede perderse si la conexión se cerró.
+                    // La respuesta ya no se puede entregar al cliente.
                 }
             }
 
-            var resultado = await _bl.Ah_PlanillaDirecta_Cargado(codEmpresa, request, InformarAvance);
-            if (!cancellationToken.IsCancellationRequested)
-            {
-                var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-                await Response.WriteAsync(
-                    JsonSerializer.Serialize(new { resultado }, jsonOptions) + "\n", cancellationToken);
-            }
+            var resultado = await _bl.Ah_PlanillaDirecta_Cargado(
+                codEmpresa,
+                request,
+                procesadas => EscribirEventoAsync(new { procesadas }));
+
+            await EscribirEventoAsync(new { resultado });
         }
 
         [HttpGet("Ah_PlanillaDirecta_Inconsistencias_Obtener")]
@@ -124,5 +123,8 @@ namespace Galileo_API.Controllers.ProGrX.Patrimonio
         {
             return _bl.Ah_PlanillaDirecta_Procesar(codEmpresa, request);
         }
+
+        private static readonly JsonSerializerOptions OpcionesJsonProgreso =
+            new(JsonSerializerDefaults.Web);
     }
 }

@@ -191,7 +191,18 @@ exec spPAT_PlanillaDirecta_Consulta
                         if (informarAvance != null &&
                             (relojAvance.ElapsedMilliseconds >= 1000 || procesadas == request.registros.Count))
                         {
-                            await informarAvance(procesadas);
+                            try
+                            {
+                                await informarAvance(procesadas);
+                            }
+                            catch (Exception ex)
+                            {
+                                System.Diagnostics.Trace.TraceWarning(
+                                    "Se desactivó el avance de Planilla Directa tras un fallo del callback: {0}.",
+                                    ex.GetType().Name);
+
+                                informarAvance = null;
+                            }
                             relojAvance.Restart();
                         }
                     }
