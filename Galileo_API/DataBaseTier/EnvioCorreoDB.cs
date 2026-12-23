@@ -14,15 +14,13 @@ namespace Galileo.DataBaseTier
     public class EnvioCorreoDB
     {
         private readonly IConfiguration _config;
-        private readonly ILogger? _logger;
         private readonly PortalDB _portalDb;
         private readonly string _produccion;
         private readonly string _testEmail;
 
-        public EnvioCorreoDB(IConfiguration config, ILogger? logger = null)
+        public EnvioCorreoDB(IConfiguration config)
         {
             _config = config;
-            _logger = logger;
             _portalDb = new PortalDB(_config);
 
             _produccion = _config.GetSection("AppSettings").GetSection("Produccion").Value ?? string.Empty;
@@ -64,7 +62,6 @@ namespace Galileo.DataBaseTier
             if (string.IsNullOrWhiteSpace(normalizedSmtp) || string.IsNullOrWhiteSpace(recipient))
             {
                 response.Code = -1;
-                _logger?.LogError("No se pudo encolar el correo: falta el codigo SMTP o el destinatario.");
                 response.Description = "El código SMTP y el destinatario son requeridos para encolar el correo.";
                 return response;
             }
@@ -73,7 +70,6 @@ namespace Galileo.DataBaseTier
             if (string.IsNullOrWhiteSpace(connectionString))
             {
                 response.Code = -1;
-                _logger?.LogError("No se pudo encolar el correo: falta BaseConnString.");
                 response.Description = "BaseConnString no está configurada para encolar el correo.";
                 return response;
             }
@@ -112,15 +108,8 @@ SELECT CONVERT(int, @@ROWCOUNT);";
                     ? "Correo agregado a la cola de envío."
                     : $"No fue posible agregar el correo a SYS_MAIL_SERVICE. Filas insertadas: {inserted}.";
             }
-            catch (SqlException ex)
-            {
-                _logger?.LogError("No se pudo encolar el correo. Error SQL: {SqlErrorNumber}", ex.Number);
-                response.Code = -1;
-                response.Description = ex.Message;
-            }
             catch (Exception ex)
             {
-                _logger?.LogError("No se pudo encolar el correo por un error no SQL.");
                 response.Code = -1;
                 response.Description = ex.Message;
             }

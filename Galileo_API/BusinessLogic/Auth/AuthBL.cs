@@ -41,7 +41,7 @@ public sealed class AuthBL
         AuthenticatorEmailChallenges? enrollmentChallenges = null,
         ILogger<AuthBL>? logger = null)
     {
-        _logonDb = new LogonDB(configuration, logger);
+        _logonDb = new LogonDB(configuration);
         _authenticator = new AuthenticatorRepository(configuration);
         _perfilDb = new PerfilUsuarioDB(configuration);
         _seguridadPortalDb = new SeguridadPortalDb(configuration);
