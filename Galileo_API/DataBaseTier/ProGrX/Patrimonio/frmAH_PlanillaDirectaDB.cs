@@ -109,9 +109,10 @@ SELECT dbo.fxPat_Planillas_Comprobante(
         /// <summary>
         /// Carga el lote de planilla directa y devuelve los registros consultados.
         /// </summary>
-        public ErrorDto<List<FrmAhPlanillaDirectaCargadoDto>> Ah_PlanillaDirecta_Cargado(
+        public async Task<ErrorDto<List<FrmAhPlanillaDirectaCargadoDto>>> Ah_PlanillaDirecta_Cargado(
             int codEmpresa,
-            FrmAhPlanillaDirectaCargadoRequest? request)
+            FrmAhPlanillaDirectaCargadoRequest? request,
+            Func<int, Task>? informarAvance = null)
         {
             var response = new List<FrmAhPlanillaDirectaCargadoDto>();
             var validacion = Ah_PlanillaDirecta_ValidarCargadoRequest(request, response);
@@ -162,11 +163,12 @@ exec spPAT_PlanillaDirecta_Consulta
                 {
                     var tipoAporte = Ah_PlanillaDirecta_NormalizarTipoAporteProceso(request.tipo_aporte);
 
+                    var relojAvance = System.Diagnostics.Stopwatch.StartNew();
                     for (var i = 0; i < request.registros.Count; i++)
                     {
                         var fila = request.registros[i];
 
-                        conn.Execute(
+                        await conn.ExecuteAsync(
                             sqlSube,
                             new
                             {
@@ -184,9 +186,17 @@ exec spPAT_PlanillaDirecta_Consulta
                             transaction: transaction,
                             commandTimeout: tiempoEsperaSegundos,
                             commandType: CommandType.Text);
+
+                        var procesadas = i + 1;
+                        if (informarAvance != null &&
+                            (relojAvance.ElapsedMilliseconds >= 1000 || procesadas == request.registros.Count))
+                        {
+                            await informarAvance(procesadas);
+                            relojAvance.Restart();
+                        }
                     }
 
-                    response = conn.Query<FrmAhPlanillaDirectaCargadoDto>(
+                    var cargados = await conn.QueryAsync<FrmAhPlanillaDirectaCargadoDto>(
                         sqlConsulta,
                         new
                         {
@@ -199,7 +209,8 @@ exec spPAT_PlanillaDirecta_Consulta
                         },
                         transaction: transaction,
                         commandTimeout: tiempoEsperaSegundos,
-                        commandType: CommandType.Text).ToList();
+                        commandType: CommandType.Text);
+                    response = cargados.ToList();
 
                     transaction.Commit();
                     return DbHelper.CreateOkResponse(response);

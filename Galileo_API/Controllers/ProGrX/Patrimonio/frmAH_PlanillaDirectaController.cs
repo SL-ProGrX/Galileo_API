@@ -3,6 +3,8 @@ using Galileo.Models.ERROR;
 using Galileo_API.BusinessLogic.ProGrX.Patrimonio;
 using Galileo_API.Models.ProGrX;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http.Features;
+using System.Text.Json;
 
 namespace Galileo_API.Controllers.ProGrX.Patrimonio
 {
@@ -47,11 +49,54 @@ namespace Galileo_API.Controllers.ProGrX.Patrimonio
 
         [ValidateAntiForgeryToken]
         [HttpPost("Ah_PlanillaDirecta_Cargado")]
-        public ActionResult<ErrorDto<List<FrmAhPlanillaDirectaCargadoDto>>> Ah_PlanillaDirecta_Cargado(
+        public async Task<ActionResult<ErrorDto<List<FrmAhPlanillaDirectaCargadoDto>>>> Ah_PlanillaDirecta_Cargado(
             [FromQuery] int codEmpresa,
             [FromBody] FrmAhPlanillaDirectaCargadoRequest request)
         {
-            return _bl.Ah_PlanillaDirecta_Cargado(codEmpresa, request);
+            return await _bl.Ah_PlanillaDirecta_Cargado(codEmpresa, request);
+        }
+
+        [ValidateAntiForgeryToken]
+        [HttpPost("Ah_PlanillaDirecta_Cargado_Progreso")]
+        public async Task Ah_PlanillaDirecta_Cargado_Progreso(
+            [FromQuery] int codEmpresa,
+            [FromBody] FrmAhPlanillaDirectaCargadoRequest request)
+        {
+            var cancellationToken = HttpContext.RequestAborted;
+            Response.ContentType = "application/x-ndjson; charset=utf-8";
+            Response.Headers.CacheControl = "no-store";
+            HttpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+
+            async Task InformarAvance(int procesadas)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                try
+                {
+                    await Response.WriteAsync(
+                        JsonSerializer.Serialize(new { procesadas }) + "\n", cancellationToken);
+                    await Response.Body.FlushAsync(cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    // La desconexión del visor no interrumpe la transacción de carga.
+                }
+                catch (System.IO.IOException)
+                {
+                    // La respuesta de progreso puede perderse si la conexión se cerró.
+                }
+            }
+
+            var resultado = await _bl.Ah_PlanillaDirecta_Cargado(codEmpresa, request, InformarAvance);
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+                await Response.WriteAsync(
+                    JsonSerializer.Serialize(new { resultado }, jsonOptions) + "\n", cancellationToken);
+            }
         }
 
         [HttpGet("Ah_PlanillaDirecta_Inconsistencias_Obtener")]
