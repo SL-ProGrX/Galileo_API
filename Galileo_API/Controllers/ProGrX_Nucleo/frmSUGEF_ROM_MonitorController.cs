@@ -51,6 +51,27 @@ namespace Galileo_API.Controllers.ProGrX_Nucleo
         }
 
         [Authorize]
+        [HttpGet("SUGEF_ROM_Monitor_Forma_Pago_Linea")]
+        public ErrorDto<SugefRomMonitorFormaPagoLineaResult?> SUGEF_ROM_Monitor_Forma_Pago_Linea(
+            int codEmpresa,
+            [FromQuery] int lineaId,
+            [FromQuery] string tipoDoc,
+            [FromQuery] string numDoc)
+        {
+            return _bl.SUGEF_ROM_Monitor_Forma_Pago_Linea(codEmpresa, lineaId, tipoDoc, numDoc);
+        }
+
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        [HttpPost("SUGEF_ROM_Monitor_Verifica")]
+        public ErrorDto<SugefRomMonitorVerificaResult?> SUGEF_ROM_Monitor_Verifica(
+            int codEmpresa,
+            [FromBody] SugefRomMonitorVerificaParams param)
+        {
+            return _bl.SUGEF_ROM_Monitor_Verifica(codEmpresa, param);
+        }
+
+        [Authorize]
         [HttpGet("SUGEF_EntidadesPago_Lista")]
         public ErrorDto<List<DropDownListaGenericaModel>> SUGEF_EntidadesPago_Lista(int codEmpresa)
         {

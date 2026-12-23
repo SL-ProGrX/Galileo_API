@@ -39,5 +39,22 @@ namespace Galileo_API.Controllers.ProGrX.Cajas
         {
             return _bl.CajasRoe_Imprime(codEmpresa, param);
         }
+
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        [HttpPost("CajasRoe_Boletas_Lote")]
+        [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ErrorDto<byte[]?>), StatusCodes.Status200OK)]
+        public IActionResult CajasRoe_Boletas_Lote(int codEmpresa, [FromBody] CajasRoeBoletasLoteRequest request)
+        {
+            var response = _bl.CajasRoe_Boletas_Lote(codEmpresa, request);
+
+            if (response.Code != 0 || response.Result == null)
+            {
+                return Ok(response);
+            }
+
+            return File(response.Result, "application/pdf");
+        }
     }
 }

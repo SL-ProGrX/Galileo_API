@@ -28,10 +28,9 @@ namespace Galileo.Controllers.ProGrX.Cajas
                 int sesionId,
                 string caja,
                 string usuario,
-                int apertura,
-                string identificacion)
+                int apertura)
             {
-                return BL_Cajas_Sesion.Cajas_Sesion_Obtener(CodEmpresa, sesionId, caja, usuario, apertura, identificacion);
+                return BL_Cajas_Sesion.Cajas_Sesion_Obtener(CodEmpresa, sesionId, caja, usuario, apertura);
             }
 
             [Authorize]
