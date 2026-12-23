@@ -2,6 +2,7 @@
 using Galileo.DataBaseTier;
 using Galileo.Models;
 using Galileo.Models.ERROR;
+using Galileo.Models.Security;
 using Galileo_API.Models.ProGrX.Cajas;
 
 namespace Galileo_API.DataBaseTier.ProGrX.Cajas
@@ -9,9 +10,11 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
     public class FrmCajasRoeDb
     {
         private readonly PortalDB _portalDB;
+        private readonly MSecurityMainDb _securityMainDb;
         public FrmCajasRoeDb(IConfiguration config)
         {
             _portalDB = new PortalDB(config);
+            _securityMainDb = new MSecurityMainDb(config);
         }
 
         /// <summary>
@@ -198,7 +201,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
             int cod_empresa,
              CajasRoeActualizaParamsModel p)
         {
-            return DbHelper.WithConn(_portalDB, cod_empresa, conn =>
+            var resultado = DbHelper.WithConn(_portalDB, cod_empresa, conn =>
             {
                 const string query = @"
                     EXEC dbo.spcajas_roe_actualiza
@@ -225,6 +228,20 @@ namespace Galileo_API.DataBaseTier.ProGrX.Cajas
 
                 return conn.QueryFirstOrDefault<SpResultadoModel>(query, p) ?? new SpResultadoModel();
             });
+
+            if (resultado.Result?.pass == 1)
+            {
+                _securityMainDb.Bitacora(new BitacoraInsertarDto
+                {
+                    EmpresaId = cod_empresa,
+                    Usuario = p.usuario,
+                    Modulo = 5,
+                    Movimiento = "Modifica - WEB",
+                    DetalleMovimiento = $"ROE Id: {p.roe}"
+                });
+            }
+
+            return resultado;
         }
 
         /// <summary>

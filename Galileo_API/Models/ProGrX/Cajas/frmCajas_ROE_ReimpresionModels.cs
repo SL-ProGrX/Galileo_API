@@ -47,6 +47,14 @@
         public string Usuario { get; set; } = string.Empty;
     }
 
+    public class CajasRoeBoletasLoteRequest
+    {
+        public List<int> Roes { get; set; } = new();
+        public string Usuario { get; set; } = string.Empty;
+        public string Empresa { get; set; } = string.Empty;
+        public string Fecha { get; set; } = string.Empty;
+    }
+
     public class CajasRoeImprimeResult
     {
         public int? Pass { get; set; }

@@ -31,6 +31,12 @@
         public int ID_SESION { get; set; }
     }
 
+    public class CajasRoeAnularResultado
+    {
+        public int Pass { get; set; }
+        public string Mensaje { get; set; } = string.Empty;
+    }
+
     public class FiltrosCajasRoeAnularData
     {
         public string? IDENTIFICACION_DEPO { get; set; } = string.Empty;
