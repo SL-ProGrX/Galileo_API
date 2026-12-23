@@ -12,15 +12,17 @@ namespace Galileo.DataBaseTier
     {
 
         private readonly IConfiguration _config;
+        private readonly ILogger? _logger;
         private readonly EnvioCorreoDB _envioCorreoDB;
         private readonly string sendEmail = "";
         private readonly string Notificaciones = "";
         private const string connectionStringName = "DefaultConnString";
 
-        public LogonDB(IConfiguration config)
+        public LogonDB(IConfiguration config, ILogger? logger = null)
         {
             _config = config;
-            _envioCorreoDB = new EnvioCorreoDB(_config);
+            _logger = logger;
+            _envioCorreoDB = new EnvioCorreoDB(_config, logger);
             var enviaEmailValue = _config.GetSection("AppSettings").GetSection("EnviaEmail").Value;
             sendEmail = enviaEmailValue != null
                 ? enviaEmailValue.ToString()
@@ -196,6 +198,7 @@ namespace Galileo.DataBaseTier
 
             if (sendEmail != "Y")
             {
+                _logger?.LogError("El envio de correo 2FA esta deshabilitado en la configuracion efectiva.");
                 resp.Code = -1;
                 resp.Description = "El envío de correo para 2FA no está habilitado.";
                 return resp;
@@ -224,8 +227,16 @@ namespace Galileo.DataBaseTier
                 };
                 return await TfaCodigoEmail_Enviar(datos, nombreAplicacion);
             }
+            catch (SqlException ex)
+            {
+                _logger?.LogError("No se pudo registrar el codigo 2FA. Error SQL: {SqlErrorNumber}", ex.Number);
+                resp.Code = -1;
+                resp.Description = ex.Message;
+                return resp;
+            }
             catch (Exception ex)
             {
+                _logger?.LogError("Fallo el proceso de generacion del correo 2FA.");
                 resp.Code = -1;
                 resp.Description = ex.Message;
                 return resp;
