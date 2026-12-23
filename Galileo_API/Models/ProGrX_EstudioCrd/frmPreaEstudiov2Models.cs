@@ -1105,6 +1105,14 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public bool apl_mora { get; set; }
     }
 
+    public class FrmPreaEstudiov2RefundicionesSeleccionRequest : FrmPreaEstudiov2RefundicionesActualizarRequest
+    {
+        [System.Text.Json.Serialization.JsonRequired]
+        public bool aplica { get; set; }
+        public int[] operaciones { get; set; } = [];
+        public DateTime? fecha_formaliza { get; set; }
+    }
+
     public class FrmPreaEstudiov2RefundicionesActualizarRequest
     {
         public string usuario { get; set; } = string.Empty;
