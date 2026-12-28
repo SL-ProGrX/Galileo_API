@@ -330,7 +330,7 @@ namespace Galileo.DataBaseTier
             try
             {
                 using var connection = new SqlConnection(new PortalDB(_config).ObtenerDbConnStringEmpresa(codEmpresa));
-                var url = connection.QueryFirstOrDefault<string>("SELECT LOGO_WEB_SITE FROM SIF_EMPRESA");
+                var url = await connection.QueryFirstOrDefaultAsync<string>("SELECT LOGO_WEB_SITE FROM SIF_EMPRESA");
 
                 if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
                     return resp;
