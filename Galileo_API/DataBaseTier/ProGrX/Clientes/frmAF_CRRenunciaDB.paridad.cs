@@ -154,9 +154,11 @@ public partial class FrmAFCrenunciaDB
         var validacion = AF_CR_Renuncias_Reingreso_Validar(CodEmpresa, request.Cedula, request.Usuario);
         if (validacion.Code != 0 || validacion.Result == null)
             return DbHelper.CreateErrorResponse<int>(validacion.Description ?? "No fue posible validar el reingreso.");
-        return validacion.Result.Count == 0
-            ? null
-            : DbHelper.CreateErrorResponse<int>(string.Join(Environment.NewLine, validacion.Result));
+        if (validacion.Result.Count == 0 || request.OmitirActualizacionAfiliacion)
+            return null;
+
+        return DbHelper.CreateErrorResponse<int>(
+            string.Join(Environment.NewLine, validacion.Result));
     }
 
     private static void AF_CR_Renuncias_Proceso_Validar(SqlConnection connection, AfRenunciaProceso r)

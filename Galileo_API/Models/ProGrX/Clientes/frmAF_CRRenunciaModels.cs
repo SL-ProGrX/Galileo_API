@@ -158,6 +158,7 @@ namespace Galileo.Models.ProGrX.Clientes
         public string? Cuenta_Desc { get; set; }
         public string? Boleta { get; set; }
         public DateTime? Ac_Fecha { get; set; }
+        public bool? Presencial { get; set; }
     }
 
     public class AfRenunciaRentaGlobal
@@ -263,6 +264,7 @@ namespace Galileo.Models.ProGrX.Clientes
         public string Equipo { get; set; } = "";
         public string Version { get; set; } = "";
         public required int IdDocumento { get; set; }
+        public bool Presencial { get; set; } = true;
     }
 
     public class AfRenunciaPlan
