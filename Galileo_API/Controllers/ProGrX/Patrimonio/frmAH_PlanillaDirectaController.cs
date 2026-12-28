@@ -3,6 +3,8 @@ using Galileo.Models.ERROR;
 using Galileo_API.BusinessLogic.ProGrX.Patrimonio;
 using Galileo_API.Models.ProGrX;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http.Features;
+using System.Text.Json;
 
 namespace Galileo_API.Controllers.ProGrX.Patrimonio
 {
@@ -47,11 +49,53 @@ namespace Galileo_API.Controllers.ProGrX.Patrimonio
 
         [ValidateAntiForgeryToken]
         [HttpPost("Ah_PlanillaDirecta_Cargado")]
-        public ActionResult<ErrorDto<List<FrmAhPlanillaDirectaCargadoDto>>> Ah_PlanillaDirecta_Cargado(
+        public async Task<ActionResult<ErrorDto<List<FrmAhPlanillaDirectaCargadoDto>>>> Ah_PlanillaDirecta_Cargado(
             [FromQuery] int codEmpresa,
             [FromBody] FrmAhPlanillaDirectaCargadoRequest request)
         {
-            return _bl.Ah_PlanillaDirecta_Cargado(codEmpresa, request);
+            return await _bl.Ah_PlanillaDirecta_Cargado(codEmpresa, request);
+        }
+
+        [ValidateAntiForgeryToken]
+        [HttpPost("Ah_PlanillaDirecta_Cargado_Progreso")]
+        public async Task Ah_PlanillaDirecta_Cargado_Progreso(
+            [FromQuery] int codEmpresa,
+            [FromBody] FrmAhPlanillaDirectaCargadoRequest request)
+        {
+            var cancellationToken = HttpContext.RequestAborted;
+            Response.ContentType = "application/x-ndjson; charset=utf-8";
+            Response.Headers.CacheControl = "no-store";
+            HttpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+
+            async Task EscribirEventoAsync<T>(T evento)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                try
+                {
+                    var linea = JsonSerializer.Serialize(evento, OpcionesJsonProgreso);
+                    await Response.WriteAsync(linea + "\n", cancellationToken);
+                    await Response.Body.FlushAsync(cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    // El cliente cerró la conexión mientras se enviaba el evento.
+                }
+                catch (System.IO.IOException)
+                {
+                    // La respuesta ya no se puede entregar al cliente.
+                }
+            }
+
+            var resultado = await _bl.Ah_PlanillaDirecta_Cargado(
+                codEmpresa,
+                request,
+                procesadas => EscribirEventoAsync(new { procesadas }));
+
+            await EscribirEventoAsync(new { resultado });
         }
 
         [HttpGet("Ah_PlanillaDirecta_Inconsistencias_Obtener")]
@@ -79,5 +123,8 @@ namespace Galileo_API.Controllers.ProGrX.Patrimonio
         {
             return _bl.Ah_PlanillaDirecta_Procesar(codEmpresa, request);
         }
+
+        private static readonly JsonSerializerOptions OpcionesJsonProgreso =
+            new(JsonSerializerDefaults.Web);
     }
 }

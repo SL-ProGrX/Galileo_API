@@ -31,31 +31,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             {
                 using var connection = DbHelper.OpenConnection(_portalDb, codEmpresa);
 
-                // Fiel a VB6 fxFechaServidor: si el cliente no envía fecha, usa GETDATE() del SQL Server.
-                var fechaBloqueo = fechaFormaliza?.Date
-                    ?? connection.Query<DateTime>("SELECT CAST(dbo.MyGetdate() AS DATE)").Single();
-
-                const string sql = "EXEC spCrdPreaConsultaRefundicionesPreanalisis @Expediente, @Fecha, @Garantia";
-                var refundiciones = connection.Query<FrmPreaEstudiov2RefundicionDto>(
-                    sql,
-                    new
-                    {
-                        Expediente = cod_preanalisis.Trim(),
-                        Fecha = fechaBloqueo,
-                        Garantia = (cod_garantia ?? string.Empty).Trim()
-                    }
-                ).ToList();
-
-                return DbHelper.CreateOkResponse(new FrmPreaEstudiov2RefundicionesResponse
-                {
-                    refundiciones = refundiciones,
-                    total_refunde = refundiciones.Where(r => r.Aplica && !r.Apl_Mora).Sum(r => r.saldo),
-                    total_cuotas = refundiciones.Where(r => r.Aplica && !r.Apl_Mora).Sum(r => r.cuota),
-                    total_mora = refundiciones
-                        .Where(r => r.Aplica && r.Apl_Mora)
-                        .Sum(r => r.Cargos + r.Mora_principal + r.Mora_intereses),
-                    fecha_servidor = fechaBloqueo
-                });
+                return DbHelper.CreateOkResponse(ConsultarRefundiciones(
+                    connection, cod_preanalisis, cod_garantia, fechaFormaliza));
             }
             catch (Exception ex)
             {
@@ -63,6 +40,79 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     ex.Message,
                     -1,
                     new FrmPreaEstudiov2RefundicionesResponse());
+            }
+        }
+
+        private static FrmPreaEstudiov2RefundicionesResponse ConsultarRefundiciones(
+            IDbConnection connection, string cod_preanalisis, string cod_garantia,
+            DateTime? fechaFormaliza, IDbTransaction? transaction = null)
+        {
+            // Fiel a VB6 fxFechaServidor: si el cliente no envía fecha, usa GETDATE() del SQL Server.
+            var fechaBloqueo = fechaFormaliza?.Date
+                ?? connection.Query<DateTime>("SELECT CAST(dbo.MyGetdate() AS DATE)", transaction: transaction).Single();
+
+            const string sql = "EXEC spCrdPreaConsultaRefundicionesPreanalisis @Expediente, @Fecha, @Garantia";
+            var refundiciones = connection.Query<FrmPreaEstudiov2RefundicionDto>(
+                sql,
+                new
+                {
+                    Expediente = cod_preanalisis.Trim(),
+                    Fecha = fechaBloqueo,
+                    Garantia = (cod_garantia ?? string.Empty).Trim()
+                }, transaction
+            ).ToList();
+
+            return new FrmPreaEstudiov2RefundicionesResponse
+            {
+                refundiciones = refundiciones,
+                total_refunde = refundiciones.Where(r => r.Aplica && !r.Apl_Mora).Sum(r => r.saldo),
+                total_cuotas = refundiciones.Where(r => r.Aplica && !r.Apl_Mora).Sum(r => r.cuota),
+                total_mora = refundiciones
+                    .Where(r => r.Aplica && r.Apl_Mora)
+                    .Sum(r => r.Cargos + r.Mora_principal + r.Mora_intereses),
+                fecha_servidor = fechaBloqueo
+            };
+        }
+
+        public ErrorDto<FrmPreaEstudiov2RefundicionesResponse> Prea_frmPreaEstudiov2_Refundiciones_SeleccionarTodo(
+            int codEmpresa, FrmPreaEstudiov2RefundicionesSeleccionRequest request, string cod_garantia)
+        {
+            try
+            {
+                using var connection = DbHelper.OpenConnection(_portalDb, codEmpresa);
+                connection.Open();
+                using var transaction = connection.BeginTransaction();
+                var expediente = request.cod_preanalisis.Trim();
+                var operaciones = request.operaciones.Distinct().ToArray();
+                const string editable = @"SELECT COUNT(*) FROM dbo.CRD_PREA_PREANALISIS WITH (UPDLOCK)
+                    WHERE COD_PREANALISIS = @Expediente AND (INDICADOR_EDITABLE = 1 OR COD_ESTADO_V2 = 'RECI'
+                        OR (ISNULL(COD_ESTADO_V2, '') = '' AND ESTADO IN ('R', 'P')))";
+                if (connection.ExecuteScalar<int>(editable, new { Expediente = expediente }, transaction) == 0)
+                    throw new InvalidOperationException("El expediente no permite modificar refundiciones.");
+
+                var actual = ConsultarRefundiciones(connection, expediente, cod_garantia, request.fecha_formaliza, transaction);
+                var permitidas = actual.refundiciones.Where(f => f.NO_BLOQUEO == 0)
+                    .Select(f => f.id_solicitud).ToHashSet();
+                if (!operaciones.All(permitidas.Contains))
+                    throw new InvalidOperationException("La lista de operaciones permitidas cambió. Vuelva a consultar el expediente.");
+
+                // Aplicar Mora se conserva tal como está en cada operación.
+                const string sql = @"UPDATE dbo.CRD_PREA_REFUNDICIONES SET Aplica = @Aplica
+                    WHERE COD_PREANALISIS = @Expediente AND ID_SOLICITUD IN @Operaciones";
+                connection.Execute(sql, new { Expediente = expediente, Operaciones = operaciones, Aplica = request.aplica }, transaction);
+
+                var resultado = ConsultarRefundiciones(connection, expediente, cod_garantia, actual.fecha_servidor, transaction);
+                var confirmadas = resultado.refundiciones.Where(f => f.Aplica == request.aplica)
+                    .Select(f => f.id_solicitud).ToHashSet();
+                if (!operaciones.All(confirmadas.Contains))
+                    throw new InvalidOperationException("No se pudo guardar la selección completa de refundiciones.");
+
+                transaction.Commit();
+                return DbHelper.CreateOkResponse(resultado);
+            }
+            catch (Exception ex)
+            {
+                return DbHelper.CreateErrorResponse(ex.Message, -1, new FrmPreaEstudiov2RefundicionesResponse());
             }
         }
 

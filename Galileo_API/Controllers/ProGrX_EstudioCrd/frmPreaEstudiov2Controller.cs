@@ -411,6 +411,16 @@ namespace Galileo_API.Controllers.ProGrX_EstudioCrd
         }
 
         [ValidateAntiForgeryToken]
+        [HttpPost("Prea_frmPreaEstudiov2_Refundiciones_SeleccionarTodo")]
+        public ErrorDto<FrmPreaEstudiov2RefundicionesResponse> Prea_frmPreaEstudiov2_Refundiciones_SeleccionarTodo(
+            int codEmpresa,
+            [FromQuery] string cod_garantia,
+            [FromBody] FrmPreaEstudiov2RefundicionesSeleccionRequest request)
+        {
+            return _bl.Prea_frmPreaEstudiov2_Refundiciones_SeleccionarTodo(codEmpresa, request, cod_garantia);
+        }
+
+        [ValidateAntiForgeryToken]
         [HttpPost("Prea_frmPreaEstudiov2_Refundiciones_ToggleAplica")]
         public ErrorDto<FrmPreaEstudiov2RefundicionesResponse> Prea_frmPreaEstudiov2_Refundiciones_ToggleAplica(
             int codEmpresa,

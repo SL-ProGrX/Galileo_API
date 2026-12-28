@@ -109,9 +109,10 @@ SELECT dbo.fxPat_Planillas_Comprobante(
         /// <summary>
         /// Carga el lote de planilla directa y devuelve los registros consultados.
         /// </summary>
-        public ErrorDto<List<FrmAhPlanillaDirectaCargadoDto>> Ah_PlanillaDirecta_Cargado(
+        public async Task<ErrorDto<List<FrmAhPlanillaDirectaCargadoDto>>> Ah_PlanillaDirecta_Cargado(
             int codEmpresa,
-            FrmAhPlanillaDirectaCargadoRequest? request)
+            FrmAhPlanillaDirectaCargadoRequest? request,
+            Func<int, Task>? informarAvance = null)
         {
             var response = new List<FrmAhPlanillaDirectaCargadoDto>();
             var validacion = Ah_PlanillaDirecta_ValidarCargadoRequest(request, response);
@@ -124,49 +125,50 @@ SELECT dbo.fxPat_Planillas_Comprobante(
             const int tiempoEsperaSegundos = 600;
 
             const string sqlSube = @"
-exec spPAT_PlanillaDirecta_Sube
-    @Institucion,
-    @Documento,
-    @Proceso,
-    @Tipo,
-    @Cedula,
-    @Monto,
-    @Usuario,
-    @Linea,
-    @Inicializa,
-    @Nombre;";
+                exec spPAT_PlanillaDirecta_Sube
+                    @Institucion,
+                    @Documento,
+                    @Proceso,
+                    @Tipo,
+                    @Cedula,
+                    @Monto,
+                    @Usuario,
+                    @Linea,
+                    @Inicializa,
+                    @Nombre;";
 
             const string sqlConsulta = @"
-exec spPAT_PlanillaDirecta_Consulta
-    @Institucion,
-    @Documento,
-    @Proceso,
-    @Tipo,
-    @Usuario,
-    1,
-    @Nombre;";
+                exec spPAT_PlanillaDirecta_Consulta
+                    @Institucion,
+                    @Documento,
+                    @Proceso,
+                    @Tipo,
+                    @Usuario,
+                    1,
+                    @Nombre;";
 
             try
             {
-                using var conn = DbHelper.OpenConnection(_portalDb, codEmpresa);
-                conn.Open();
+                await using var conn = DbHelper.OpenConnection(_portalDb, codEmpresa);
+                await conn.OpenAsync();
 
                 if (Ah_PlanillaDirecta_EstaAplicada(conn, request!.num_doc.Trim()))
                 {
                     return DbHelper.CreateErrorResponse(MensajeYaAplicada, -1, response);
                 }
 
-                using var transaction = conn.BeginTransaction();
+                await using var transaction = await conn.BeginTransactionAsync();
 
                 try
                 {
                     var tipoAporte = Ah_PlanillaDirecta_NormalizarTipoAporteProceso(request.tipo_aporte);
 
+                    var relojAvance = System.Diagnostics.Stopwatch.StartNew();
                     for (var i = 0; i < request.registros.Count; i++)
                     {
                         var fila = request.registros[i];
 
-                        conn.Execute(
+                        await conn.ExecuteAsync(
                             sqlSube,
                             new
                             {
@@ -184,9 +186,28 @@ exec spPAT_PlanillaDirecta_Consulta
                             transaction: transaction,
                             commandTimeout: tiempoEsperaSegundos,
                             commandType: CommandType.Text);
+
+                        var procesadas = i + 1;
+                        if (informarAvance != null &&
+                            (relojAvance.ElapsedMilliseconds >= 1000 || procesadas == request.registros.Count))
+                        {
+                            try
+                            {
+                                await informarAvance(procesadas);
+                            }
+                            catch (Exception ex)
+                            {
+                                System.Diagnostics.Trace.TraceWarning(
+                                    "Se desactivó el avance de Planilla Directa tras un fallo del callback: {0}.",
+                                    ex.GetType().Name);
+
+                                informarAvance = null;
+                            }
+                            relojAvance.Restart();
+                        }
                     }
 
-                    response = conn.Query<FrmAhPlanillaDirectaCargadoDto>(
+                    var cargados = await conn.QueryAsync<FrmAhPlanillaDirectaCargadoDto>(
                         sqlConsulta,
                         new
                         {
@@ -199,14 +220,15 @@ exec spPAT_PlanillaDirecta_Consulta
                         },
                         transaction: transaction,
                         commandTimeout: tiempoEsperaSegundos,
-                        commandType: CommandType.Text).ToList();
+                        commandType: CommandType.Text);
+                    response = cargados.ToList();
 
-                    transaction.Commit();
+                    await transaction.CommitAsync();
                     return DbHelper.CreateOkResponse(response);
                 }
                 catch
                 {
-                    transaction.Rollback();
+                    await transaction.RollbackAsync();
                     throw;
                 }
             }

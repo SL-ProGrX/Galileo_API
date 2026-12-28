@@ -478,7 +478,65 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                     .Append(ColumnaDuenoRegistral())
                     .Concat(ColumnasPolizaExterna());
 
-            Map["PREN"] = () => Prendaria(esVehiculo: false);
+            Map["PREN"] = () =>
+                {
+                    const string centro = GridConstants.Align.Center;
+                    const string derecha = GridConstants.Align.Right;
+                    const string fecha = GridConstants.Formats.DateYMD;
+                    const string monto = GridConstants.Formats.Numeric2;
+
+                    return PersonaCedula()
+                        .Concat(new[]
+                        {
+                    Col(GridConstants.Fields.NombreCompleto, "Asegurado", 4000),
+                    Col(GridConstants.Fields.Genero, "Genero", 1000, centro),
+                    Col(GridConstants.Fields.FechaNacimiento, "Fecha Nac.", 2500, centro, fecha),
+                    Col("CREDITO_FECHA", "Fecha Emisión", 2000, centro, fecha),
+                    ColumnaSinOrigen("FECHA_VENCIMIENTO", "Fecha De Vencimiento"),
+                            })
+                            .Concat(Contacto())
+                            .Concat(new[]
+                            {
+                    Col("ID_PRINCIPAL", "Id Director", 2000),
+                    Col("ID_PROVISIONAL", "Id Secundario", 2000),
+                    Col("COLOR", "Color", 2000),
+                    Col("ANIO", "Año Fabricación", 1600, centro),
+                    Col("MARCA_DESC", "Marca", 2000),
+                    Col("MODELO_DESC", "Modelo", 2000),
+                    Col("SERIE", "Serie", 2000),
+                    Col("TIPO_PRENDA_DESC", "Tipo", 3000),
+                    Col("USO", "Descripción", 3000),
+                    Col("ANOTACIONES_AVALUO", "Anotaciones Avalúo", 3000),
+                    Col("DUENO_REGISTRAL_NOMBRE", "Dueño Registral (Avalúo)", 3000),
+                    Col("AVALUO_OBSERVACION", "Observaciones Avalúo", 3000),
+                    Col("MONTO_ASEGURADO_01", "Monto Asegurado", 2000, derecha, monto),
+                    Col(GridConstants.Fields.Movimiento, "Movimiento", 2000),
+                    CrdCodigo("Cod Línea Crédito"),
+                    Col(CampoCreditoOperacion, "# Op Crédito", 2000, centro),
+                    Col("COD_POLIZA", "Pol. Código", 1500, centro),
+                    Col(CampoNumRetencion, "# Retención Póliza", 2000, centro),
+                    Col(CampoCuotaRetencion, "Cuota Retención", 1800, derecha, monto),
+                    Col(CampoEstadoRetencion, "Estado Retención", 1800, centro),
+                    Col(GridConstants.Fields.CreditoMonto, "CRD. Monto", 1500, derecha, monto),
+                    Col(GridConstants.Fields.CreditoSaldo, "CRD. Saldo", 1500, derecha, monto),
+                    Col("CREDITO_ESTADO", "CRD. Estado", 2000, centro),
+                    Col("VINCULADAS", "CRD. Ops", 2000, centro),
+                    Col("EXT_NOMBRE", "Nombre", 2000),
+                    Col("EXT_CEDULA", "Cedula", 2000),
+                    Col("EXT_FECHA_NACIMIENTO", "Fecha Nacimiento", 2000, centro, fecha),
+                    Col("EXT_SEXO", "Sexo", 2000),
+                    Col("EXT_CORREO", "Correo", 2000),
+                    Col("EXT_TELEFONO", "Teléfono", 2000),
+                    Col("EXT_PARENTESCO", "Parentesco", 2000),
+                    Col("EXT_NUMERO_POLIZA", "# De Póliza", 2000),
+                    Col("EXT_PRIMA", "Prima", 2000, derecha, monto),
+                    Col("EXT_ASEGURADORA", "Aseguradora", 2000),
+                    Col("EXT_FECHA_INICIO", "Fecha De Inicio", 2000, centro, fecha),
+                    Col("EXT_FECHA_VENCIMIENTO", "Fecha De Vencimiento", 2000, centro, fecha),
+                    Col("EXT_DETALLE_COBERTURA", "Detalle Cobertura", 2000),
+                    Col("EXT_OBSERVACIONES", "Observaciones", 2000),
+                            });
+                };
             Map["PVEH"] = () => Prendaria(esVehiculo: true);
 
             if (!Map.TryGetValue(tipo, out var factory))

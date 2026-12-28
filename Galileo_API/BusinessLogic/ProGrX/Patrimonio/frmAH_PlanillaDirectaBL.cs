@@ -39,11 +39,12 @@ namespace Galileo_API.BusinessLogic.ProGrX.Patrimonio
                 tipoAporte);
         }
 
-        public ErrorDto<List<FrmAhPlanillaDirectaCargadoDto>> Ah_PlanillaDirecta_Cargado(
+        public Task<ErrorDto<List<FrmAhPlanillaDirectaCargadoDto>>> Ah_PlanillaDirecta_Cargado(
             int codEmpresa,
-            FrmAhPlanillaDirectaCargadoRequest request)
+            FrmAhPlanillaDirectaCargadoRequest request,
+            Func<int, Task>? informarAvance = null)
         {
-            return _db.Ah_PlanillaDirecta_Cargado(codEmpresa, request);
+            return _db.Ah_PlanillaDirecta_Cargado(codEmpresa, request, informarAvance);
         }
 
         public ErrorDto<List<FrmAhPlanillaDirectaInconsistenciaDto>> Ah_PlanillaDirecta_Inconsistencias_Obtener(
