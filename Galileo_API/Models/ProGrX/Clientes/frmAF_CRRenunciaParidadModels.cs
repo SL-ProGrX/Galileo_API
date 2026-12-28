@@ -8,7 +8,7 @@ public sealed class AfRenunciaConfiguracion
 
 public sealed class AfRenunciaProceso : AfRenunciaLiquidacion
 {
-    public bool OmitirActualizacionAfiliacion { get; set; }
+    public bool OmitirActualizacionAfiliacion { get; set; } = false;
     public List<AfRenunciaPlan> Planes { get; set; } = [];
     public List<AfRenunciaAbono> Abonos { get; set; } = [];
     public List<string> Motivos { get; set; } = [];
