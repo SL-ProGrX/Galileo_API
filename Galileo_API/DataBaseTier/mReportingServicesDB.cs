@@ -312,6 +312,46 @@ namespace Galileo.DataBaseTier
             return resp;
         }
 
+        // ================= LOGO EMPRESA =================
+        private static readonly HttpClient LogoClient = new()
+        {
+            Timeout = TimeSpan.FromSeconds(10),
+            MaxResponseContentBufferSize = 2 * 1024 * 1024
+        };
+
+        /// <summary>
+        /// Descarga el logo configurado en SIF_EMPRESA, porque el servidor de la imagen
+        /// no permite que el navegador la lea directamente (CORS).
+        /// </summary>
+        public async Task<ErrorDto<string>> ReportesLogo(int codEmpresa)
+        {
+            var resp = new ErrorDto<string> { Code = 0, Description = "OK", Result = string.Empty };
+
+            try
+            {
+                using var connection = new SqlConnection(new PortalDB(_config).ObtenerDbConnStringEmpresa(codEmpresa));
+                var url = connection.QueryFirstOrDefault<string>("SELECT LOGO_WEB_SITE FROM SIF_EMPRESA");
+
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+                    return resp;
+
+                using var image = await LogoClient.GetAsync(uri);
+                image.EnsureSuccessStatusCode();
+
+                var mediaType = image.Content.Headers.ContentType?.MediaType;
+                if (mediaType is "image/jpeg" or "image/png")
+                    resp.Result = $"data:{mediaType};base64,{Convert.ToBase64String(await image.Content.ReadAsByteArrayAsync())}";
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Error obteniendo el logo de la empresa");
+                resp.Code = -1;
+                resp.Description = ex.Message;
+            }
+
+            return resp;
+        }
+
         // ======================= API LEGACY (V1) =======================
         public ErrorDto<object> ReporteRDLC(FrmReporteGlobal data)
         {
