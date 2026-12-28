@@ -672,6 +672,7 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
             parameters.Add("@Equipo", request.Equipo);
             parameters.Add("@Version", request.Version);
             parameters.Add("@IdDocumento", request.Tipo == "A" ? (int?)null : request.IdDocumento);
+            parameters.Add("@Presencial", request.Presencial);
 
             return connection.QuerySingle<int>(
                 "spAFI_Renuncia_Liquidacion_Guarda",
