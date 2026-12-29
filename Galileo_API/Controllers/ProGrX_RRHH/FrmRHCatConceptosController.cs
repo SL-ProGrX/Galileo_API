@@ -2,6 +2,8 @@
 using Galileo.Models.ERROR;
 using Galileo_API.Models.ProGrX_RRHH;
 using Galileo_API.BusinessLogic.ProGrX_RRHH;
+using Galileo_API.Filters;
+using Galileo_API.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -13,18 +15,25 @@ namespace Galileo_API.Controllers.ProGrX_RRHH
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
+    [RequiereAccesoFormulario("frmRH_Cat_Conceptos")]
     public class FrmRHCatConceptosController : ControllerBase
     {
         private readonly FrmRHCatConceptosBL _bl;
+        private readonly IAccesoOpcion _accesoOpcion;
+        private const int ModuloRRHH = 23;
+        private const string Formulario = "frmRH_Cat_Conceptos";
+        private const string OpcionActualizarPersonas = "btnActualiza_Personas";
 
         /// <summary>
         /// Inicializa el controlador del catálogo
         /// de conceptos de Recursos Humanos.
         /// </summary>
         /// <param name="config"></param>
-        public FrmRHCatConceptosController(IConfiguration config)
+        /// <param name="accesoOpcion">Validador de opciones.</param>
+        public FrmRHCatConceptosController(IConfiguration config, IAccesoOpcion accesoOpcion)
         {
             _bl = new FrmRHCatConceptosBL(config);
+            _accesoOpcion = accesoOpcion;
         }
 
         #region Conceptos
@@ -370,6 +379,21 @@ namespace Galileo_API.Controllers.ProGrX_RRHH
 
         #region Actualizar Personas
 
+        /// <summary>Consulta si el usuario puede actualizar las personas vinculadas.</summary>
+        /// <param name="CodEmpresa">Empresa de la sesión.</param>
+        /// <returns>Permiso de la opción.</returns>
+        [Authorize]
+        [HttpGet("RH_Cat_Conceptos_Personas_Permiso_Obtener")]
+        public ErrorDto<bool> RH_Cat_Conceptos_Personas_Permiso_Obtener(int CodEmpresa)
+        {
+            return new ErrorDto<bool>
+            {
+                Code = 0,
+                Description = "Ok",
+                Result = PuedeActualizarPersonas(CodEmpresa)
+            };
+        }
+
         /// <summary>
         /// Actualiza el concepto de nómina en todas
         /// las personas vinculadas.
@@ -380,15 +404,29 @@ namespace Galileo_API.Controllers.ProGrX_RRHH
         /// <returns></returns>
         [Authorize]
         [HttpPost("RH_Cat_Conceptos_Personas_Actualizar")]
-        public ErrorDto RH_Cat_Conceptos_Personas_Actualizar(
+        public ActionResult<ErrorDto> RH_Cat_Conceptos_Personas_Actualizar(
             int CodEmpresa,
             string? usuario,
             [FromBody] RhCatConceptoPersonasActualizarRequest? request)
         {
+            if (!PuedeActualizarPersonas(CodEmpresa))
+                return Forbid();
+
             return _bl.RH_Cat_Conceptos_Personas_Actualizar(
                 CodEmpresa,
-                usuario,
+                User.ObtenerUsuario(),
                 request);
+        }
+
+        private bool PuedeActualizarPersonas(int codEmpresa)
+        {
+            var usuario = User.ObtenerUsuario();
+            return _accesoOpcion.TieneAcceso(
+                codEmpresa,
+                usuario,
+                ModuloRRHH,
+                Formulario,
+                OpcionActualizarPersonas);
         }
 
         #endregion

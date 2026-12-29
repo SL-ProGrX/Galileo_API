@@ -54,6 +54,71 @@ namespace Galileo.DataBaseTier
             return primeTreeDtos;
         }
 
+        public bool TieneAccesoFormulario(string usuario, int cliente, string formulario)
+        {
+            if (cliente <= 0 || string.IsNullOrWhiteSpace(usuario) || string.IsNullOrWhiteSpace(formulario))
+                return false;
+
+            var nodos = ObtenerNodosFormulario(usuario, cliente, formulario);
+            var padres = nodos
+                .Where(nodo => nodo.TIPO == "M" && nodo.NODO_PADRE == 0)
+                .OrderBy(nodo => nodo.PRIORIDAD)
+                .ToList();
+
+            return MenuPrincipal()
+                .Where(grupo => grupo.Key != "0")
+                .SelectMany(grupo => CrearPadres(grupo.modules.ToList(), padres, nodos))
+                .Any(nodo => ContieneFormulario(nodo, formulario));
+        }
+
+        private List<MenuDto> ObtenerNodosFormulario(string usuario, int cliente, string formulario)
+        {
+            const string sql = """
+                with Ancestros as (
+                    select MENU_NODO, NODO_PADRE,
+                           cast('/' + cast(MENU_NODO as varchar(20)) + '/' as varchar(max)) as Ruta
+                    from dbo.US_Menus
+                    where upper(ltrim(rtrim(FORMULARIO))) collate Latin1_General_100_CI_AI = upper(ltrim(rtrim(@Formulario))) collate Latin1_General_100_CI_AI
+
+                    union all
+
+                    select padre.MENU_NODO, padre.NODO_PADRE,
+                           cast(ancestro.Ruta + cast(padre.MENU_NODO as varchar(20)) + '/' as varchar(max))
+                    from dbo.US_Menus padre
+                    inner join Ancestros ancestro on padre.MENU_NODO = ancestro.NODO_PADRE
+                    where ancestro.NODO_PADRE <> 0
+                      and charindex('/' + cast(padre.MENU_NODO as varchar(20)) + '/', ancestro.Ruta) = 0
+                )
+                select distinct MENU_NODO into #NodosFormulario from Ancestros
+                option (maxrecursion 32767);
+
+                select menu.MENU_NODO, menu.NODO_PADRE, menu.NODO_DESCRIPCION,
+                       menu.TIPO, menu.ICONO, menu.MODO, menu.MODAL, menu.PRIORIDAD,
+                       menu.FORMULARIO, menu.MODULO, menu.MIGRADO_WEB, menu.ICONO_WEB
+                from #NodosFormulario nodo
+                inner join dbo.US_Menus menu on menu.MENU_NODO = nodo.MENU_NODO
+                where dbo.fxSEG_MenuAccess(@Cliente, @Usuario, menu.Modulo, menu.Formulario, menu.Tipo) = 1
+                order by menu.PRIORIDAD;
+                """;
+
+            try
+            {
+                using var connection = new SqlConnection(_config.GetConnectionString(_connStrg));
+                return connection.Query<MenuDto>(sql, new { Usuario = usuario, Cliente = cliente, Formulario = formulario }).ToList();
+            }
+            catch (Exception)
+            {
+                return [];
+            }
+        }
+
+        private static bool ContieneFormulario(PrimeTreeDtoV2 nodo, string formulario)
+        {
+            return (nodo.Data is MenuDto item &&
+                    string.Equals(item.FORMULARIO?.Trim(), formulario.Trim(), StringComparison.OrdinalIgnoreCase)) ||
+                nodo.Children?.Any(hijo => ContieneFormulario(hijo, formulario)) == true;
+        }
+
         /// <summary>
         /// Ajusta el formulario del menú Estudio de Crédito según SysPreaVersion.
         /// </summary>

@@ -1,6 +1,7 @@
 ﻿using Galileo.Models.ERROR;
 using Galileo_API.Models.ProGrX_RRHH;
 using Galileo_API.BusinessLogic.ProGrX_RRHH;
+using Galileo_API.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,6 +13,7 @@ namespace Galileo_API.Controllers.ProGrX_RRHH
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
+    [RequiereAccesoFormulario("frmRH_Cat_Entidades")]
     public class FrmRHCatEntidadesController : ControllerBase
     {
         private readonly FrmRHCatEntidadesBL _bl;
