@@ -152,6 +152,21 @@ namespace Galileo.Models.PRES
         public int inicio_anio { get; set; } = 0;
     }
 
+    public class PresMovimientoAjuste
+    {
+        public int linea { get; set; }
+        public string cod_unidad { get; set; } = string.Empty;
+        public string cod_centro_costo { get; set; } = string.Empty;
+        public string cod_cuenta { get; set; } = string.Empty;
+        public int anio { get; set; }
+        public int mes { get; set; }
+        public string cod_ajuste { get; set; } = string.Empty;
+        public decimal ajuste_monto { get; set; }
+        public string? notas { get; set; }
+        public DateTime? registro_fecha { get; set; }
+        public string? registro_usuario { get; set; }
+    }
+
     public class PresCargaMasivaModel
     {
         public string cuenta { get; set; } = string.Empty;

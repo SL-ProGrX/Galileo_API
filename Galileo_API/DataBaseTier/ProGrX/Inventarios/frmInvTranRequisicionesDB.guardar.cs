@@ -85,6 +85,8 @@ namespace Galileo.DataBaseTier
                         {
                             InvTranRequisiciones_Detalle_Reemplazar(
                                 connection, transaction, consecutivo, request.productos);
+                            InvTranRequisiciones_Activos_Vincular(
+                                connection, transaction, consecutivo, request);
                         }
 
                         transaction.Commit();
@@ -172,6 +174,8 @@ namespace Galileo.DataBaseTier
                     {
                         InvTranRequisiciones_Detalle_Reemplazar(
                             connection, transaction, request.cod_requisicion, request.productos);
+                        InvTranRequisiciones_Activos_Vincular(
+                            connection, transaction, request.cod_requisicion, request);
                     }
 
                     return DbHelper.OkResponse("Requisición actualizada correctamente.");
@@ -212,6 +216,8 @@ namespace Galileo.DataBaseTier
                             """,
                             new { CodRequisicion },
                             transaction);
+
+                        InvTranRequisiciones_Activos_Liberar(connection, transaction, CodRequisicion);
 
                         int afectados = connection.Execute(
                             """
@@ -273,6 +279,7 @@ namespace Galileo.DataBaseTier
                 (connection, transaction) =>
                 {
                     InvTranRequisiciones_Detalle_Reemplazar(connection, transaction, CodRequisicion, producLineas);
+                    InvTranRequisiciones_Activos_Liberar(connection, transaction, CodRequisicion);
                     return DbHelper.OkResponse("Información guardada satisfactoriamente.");
                 });
         }
@@ -313,6 +320,8 @@ namespace Galileo.DataBaseTier
                         """,
                         new { CodRequisicion, Linea },
                         transaction);
+
+                    InvTranRequisiciones_Activos_Liberar(connection, transaction, CodRequisicion);
 
                     return afectadas > 0
                         ? DbHelper.OkResponse("Línea de requisición eliminada correctamente.")

@@ -269,7 +269,7 @@ namespace Galileo.DataBaseTier
                     var query = "exec dbo.spPres_PresupuestoAjustesCompensadoGuarda @Contabilidad,@Modelo,@Anio,@Mes,@Cuenta, @CuentaDestino," +
                         "@Mnt_Ajuste,@Unidad,@CentroCosto,@Notas,@Usuario,@AjusteId, @UnidadDestino, @CentroCostoDestino";
 
-                    resp.Code = connection.ExecuteAsync(query, new
+                    connection.Execute(query, new
                     {
                         Contabilidad = request.cod_conta,
                         Modelo = request.cod_modelo,
@@ -285,10 +285,7 @@ namespace Galileo.DataBaseTier
                         AjusteId = request.ajuste_id,
                         UnidadDestino = request.unidadDestino,
                         CentroCostoDestino = request.centroCostoDestino
-                    }).Result;
-                    
-                    
-
+                    });
                 }
                 else
                 {
@@ -308,18 +305,33 @@ namespace Galileo.DataBaseTier
                     parameters.Add("Usuario", request.usuario, DbType.String);
                     parameters.Add("AjusteId", request.ajuste_id, DbType.String);
 
-                    resp.Code = connection
-                        .ExecuteAsync(procedure, parameters, commandType: CommandType.StoredProcedure)
-                        .Result;
-                    
+                    connection.Execute(procedure, parameters, commandType: CommandType.StoredProcedure);
                 }
             }
             catch (Exception ex)
             {
-                DbHelper.ErrorResponse(ex.Message);
+                return DbHelper.ErrorResponse(ex.Message);
             }
 
             return  DbHelper.OkResponse("Ajustes aplicados satisfactoriamente!");
+        }
+
+        /// <summary>
+        /// Obtiene los ajustes registrados en el modelo, base del disponible por reubicar
+        /// </summary>
+        public ErrorDto<List<PresMovimientoAjuste>> PresMovimientosAjuste_Obtener(int CodEmpresa, int codContab, string codModelo)
+        {
+            const string sql = @"
+                SELECT LINEA, COD_UNIDAD, COD_CENTRO_COSTO, COD_CUENTA, ANIO, MES, COD_AJUSTE,
+                       AJUSTE_MONTO, NOTAS, REGISTRO_FECHA, REGISTRO_USUARIO
+                FROM PRES_PRESUPUESTO_AJUSTES
+                WHERE COD_CONTABILIDAD = @codContab
+                  AND COD_MODELO = @codModelo
+                  AND AJUSTE_MONTO <> 0
+                ORDER BY REGISTRO_FECHA DESC, LINEA DESC";
+
+            return DbHelper.ExecuteListQuery<PresMovimientoAjuste>(
+                new PortalDB(_config), CodEmpresa, sql, new { codContab, codModelo });
         }
 
         /// <summary>
@@ -838,9 +850,7 @@ namespace Galileo.DataBaseTier
 
             ErrorDto saveResp = PresAjustes_Guardar(ctx.CodEmpresa, guarda);
 
-            if (saveResp.Code != 0 &&
-                (string.IsNullOrEmpty(saveResp.Description) ||
-                 !saveResp.Description.Contains("Ajustes aplicados satisfactoriamente!")))
+            if (saveResp.Code != 0)
             {
                 sb.AppendLine($"Error en la linea {row} : {saveResp.Description}");
             }

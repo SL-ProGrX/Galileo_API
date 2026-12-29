@@ -121,6 +121,32 @@ namespace Galileo.Controllers
                 User.ObtenerUsuario());
         }
 
+        [ValidateAntiForgeryToken]
+        [HttpPost("InvTranRequisicion_Despacho_Guardar")]
+        public ErrorDto InvTranRequisicion_Despacho_Guardar(
+            int CodEmpresa,
+            int CodRequisicion,
+            List<InvReqDespachoLinea> lineas)
+        {
+            return _bl.InvTranRequisicion_Despacho_Guardar(
+                CodEmpresa,
+                CodRequisicion,
+                lineas,
+                User.ObtenerUsuario());
+        }
+
+        [ValidateAntiForgeryToken]
+        [HttpPost("InvTranRequisicion_Procesar")]
+        public ErrorDto InvTranRequisicion_Procesar(
+            int CodEmpresa,
+            int CodRequisicion)
+        {
+            return _bl.InvTranRequisicion_Procesar(
+                CodEmpresa,
+                CodRequisicion,
+                User.ObtenerUsuario());
+        }
+
         [HttpGet("InvTranPlantilla_Obtener")]
         public ErrorDto<List<TranRequisicionData>> InvTranPlantilla_Obtener(
             int CodEmpresa,

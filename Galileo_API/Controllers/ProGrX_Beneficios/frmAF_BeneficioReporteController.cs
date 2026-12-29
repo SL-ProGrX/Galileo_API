@@ -49,6 +49,12 @@ namespace Galileo_API.Controllers.ProGrX_Beneficios
         public ErrorDto<List<AfiBeneFormularioItemData>> FormularioLista_Obtener(int CodCliente)
             => _bl.FormularioLista_Obtener(CodCliente);
 
+        /// <summary>Cubo de desembolsos para exportar, filtrado por beneficio y cédula del titular.</summary>
+        [Authorize]
+        [HttpPost("CuboReporte_Obtener")]
+        public ErrorDto<List<CuboBeneficiosData>> CuboReporte_Obtener([FromBody] AfiBeneCuboFiltros filtros)
+            => _bl.CuboReporte_Obtener(filtros);
+
         /// <summary>Informe de beneficios por desastre, una fila por expediente.</summary>
         [Authorize]
         [HttpPost("DesastreReporte_Obtener")]

@@ -31,5 +31,28 @@ namespace Galileo.Controllers.ProGrX.Clientes
         {
             return _bl.AF_LiqReportes_Obtener(CodEmpresa, liquidacion);
         }
+
+        [Authorize]
+        [HttpGet("AF_LiqReportes_Causas_Obtener")]
+        public ErrorDto<List<DropDownListaGenericaModel>> AF_LiqReportes_Causas_Obtener(int CodEmpresa)
+        {
+            return _bl.AF_LiqReportes_Causas_Obtener(CodEmpresa);
+        }
+
+        [Authorize]
+        [HttpGet("AF_LiqReportes_VersusRenunciaCreditos_Obtener")]
+        public ErrorDto<List<AfLiqVersusRenunciaCreditoData>> AF_LiqReportes_VersusRenunciaCreditos_Obtener(
+            int CodEmpresa, [FromQuery] AfLiqVersusRenunciaFiltros filtros)
+        {
+            return _bl.AF_LiqReportes_VersusRenunciaCreditos_Obtener(CodEmpresa, filtros);
+        }
+
+        [Authorize]
+        [HttpGet("AF_LiqReportes_VersusRenunciaFondos_Obtener")]
+        public ErrorDto<List<AfLiqVersusRenunciaFondoData>> AF_LiqReportes_VersusRenunciaFondos_Obtener(
+            int CodEmpresa, [FromQuery] AfLiqVersusRenunciaFiltros filtros)
+        {
+            return _bl.AF_LiqReportes_VersusRenunciaFondos_Obtener(CodEmpresa, filtros);
+        }
     }
 }

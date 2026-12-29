@@ -5,7 +5,7 @@ namespace Galileo.DataBaseTier
         private const int CodigoValidacion = -2;
         private const int ModuloInventarios = 32;
         private const int PaginacionPredeterminada = 30;
-        private const int PaginacionMaxima = 100;
+        private const int PaginacionMaxima = 5000;
         private const int LongitudFiltroMaxima = 150;
         private const int TiempoEsperaInventario = 120;
 
@@ -38,7 +38,7 @@ namespace Galileo.DataBaseTier
         private const string MensajeTomaProcesada =
             "No se puede modificar la toma f&iacute;sica porque ya fue procesada.";
         private const string MensajeProductoDuplicado =
-            "El producto ya se encuentra registrado en la misma ubicaci&oacute;n.";
+            "El producto ya se encuentra registrado en la toma f&iacute;sica.";
 
         private const string ErrorConsultarLista =
             "Ocurri&oacute; un error al consultar las tomas f&iacute;sicas.";

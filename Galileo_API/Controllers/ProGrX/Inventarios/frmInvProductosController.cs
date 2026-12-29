@@ -55,6 +55,26 @@ namespace Galileo.Controllers
             return _bl.Producto_Insertar(CodEmpresa, request);
         }
 
+        [HttpGet("Producto_Carga_Catalogos_Obtener")]
+        public ErrorDto<ProductoCargaCatalogosDto> Producto_Carga_Catalogos_Obtener(int CodEmpresa)
+        {
+            return _bl.Producto_Carga_Catalogos_Obtener(CodEmpresa);
+        }
+
+        [ValidateAntiForgeryToken]
+        [HttpPost("Producto_Carga_Validar")]
+        public ErrorDto<List<ProductoCargaResultadoDto>> Producto_Carga_Validar(int CodEmpresa, ProductoCargaRequest request)
+        {
+            return _bl.Producto_Carga_Validar(CodEmpresa, request);
+        }
+
+        [ValidateAntiForgeryToken]
+        [HttpPost("Producto_Carga_Procesar")]
+        public ErrorDto<List<ProductoCargaResultadoDto>> Producto_Carga_Procesar(int CodEmpresa, ProductoCargaRequest request)
+        {
+            return _bl.Producto_Carga_Procesar(CodEmpresa, request);
+        }
+
         [HttpGet("PreciosProducto_ObtenerTodos")]
         public ErrorDto<List<PrecioProducto>> PreciosProducto_ObtenerTodos(int CodEmpresa, string Cod_Producto)
         {
