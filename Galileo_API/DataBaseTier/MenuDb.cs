@@ -101,15 +101,8 @@ namespace Galileo.DataBaseTier
                 order by menu.PRIORIDAD;
                 """;
 
-            try
-            {
-                using var connection = new SqlConnection(_config.GetConnectionString(_connStrg));
-                return connection.Query<MenuDto>(sql, new { Usuario = usuario, Cliente = cliente, Formulario = formulario }).ToList();
-            }
-            catch (SqlException)
-            {
-                return [];
-            }
+            using var connection = new SqlConnection(_config.GetConnectionString(_connStrg));
+            return connection.Query<MenuDto>(sql, new { Usuario = usuario, Cliente = cliente, Formulario = formulario }).ToList();
         }
 
         private static bool ContieneFormulario(PrimeTreeDtoV2 nodo, string formulario)

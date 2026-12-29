@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Reflection;
 using Galileo.DataBaseTier;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Data.SqlClient;
 using Galileo_API.Controllers.ProGrX_RRHH;
 using Microsoft.AspNetCore.Authorization;
 using Galileo_API.Filters;
@@ -67,6 +68,32 @@ public class RequiereAccesoFormularioTests
 
         Assert.True(ejecutado);
         Assert.Equal(("usuario-token", 12, "frmPrueba"), acceso.Argumentos);
+    }
+
+    [Fact]
+    public async Task FalloDeConexionSqlSePropagaSinEjecutarLaAccion()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnString"] =
+                    "Server=127.0.0.1,1;Database=prueba;User ID=prueba;Password=prueba;" +
+                    "Encrypt=False;Connect Timeout=1;ConnectRetryCount=0"
+            })
+            .Build();
+        var contexto = CrearContexto("usuario-token", 12);
+        var ejecutado = false;
+        var filtro = new RequiereAccesoFormularioFilter(new AccesoFormulario(config), "frmPrueba");
+
+        await Assert.ThrowsAsync<SqlException>(() =>
+            filtro.OnActionExecutionAsync(contexto, () =>
+            {
+                ejecutado = true;
+                return Task.FromResult(new ActionExecutedContext(contexto, [], new object()));
+            }));
+
+        Assert.False(ejecutado);
+        Assert.Null(contexto.Result);
     }
 
     [Theory]
