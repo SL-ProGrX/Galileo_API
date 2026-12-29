@@ -384,13 +384,16 @@ namespace Galileo_API.Controllers.ProGrX_RRHH
         /// <returns>Permiso de la opción.</returns>
         [Authorize]
         [HttpGet("RH_Cat_Conceptos_Personas_Permiso_Obtener")]
-        public ErrorDto<bool> RH_Cat_Conceptos_Personas_Permiso_Obtener(int CodEmpresa)
+        public ActionResult<ErrorDto<bool>> RH_Cat_Conceptos_Personas_Permiso_Obtener(int CodEmpresa)
         {
+            if (!IntentarObtenerEmpresaValidada(CodEmpresa, out var empresaValidada))
+                return Forbid();
+
             return new ErrorDto<bool>
             {
                 Code = 0,
                 Description = "Ok",
-                Result = PuedeActualizarPersonas(CodEmpresa)
+                Result = PuedeActualizarPersonas(empresaValidada)
             };
         }
 
@@ -409,13 +412,20 @@ namespace Galileo_API.Controllers.ProGrX_RRHH
             string? usuario,
             [FromBody] RhCatConceptoPersonasActualizarRequest? request)
         {
-            if (!PuedeActualizarPersonas(CodEmpresa))
+            if (!IntentarObtenerEmpresaValidada(CodEmpresa, out var empresaValidada) ||
+                !PuedeActualizarPersonas(empresaValidada))
                 return Forbid();
 
             return _bl.RH_Cat_Conceptos_Personas_Actualizar(
-                CodEmpresa,
+                empresaValidada,
                 User.ObtenerUsuario(),
                 request);
+        }
+
+        private bool IntentarObtenerEmpresaValidada(int codEmpresa, out int empresaValidada)
+        {
+            empresaValidada = HttpContext.Items["CodEmpresa"] is int empresa ? empresa : 0;
+            return empresaValidada > 0 && empresaValidada == codEmpresa;
         }
 
         private bool PuedeActualizarPersonas(int codEmpresa)

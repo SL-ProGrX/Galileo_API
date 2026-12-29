@@ -106,6 +106,7 @@ Galileo_API/Galileo_API.csproj.Backup.tmp
 !/Galileo_API.Tests/AuthenticatorEmailChallengesTests.cs
 !/Galileo_API.Tests/RequiereAccesoFormularioTests.cs
 !/Galileo_API.Tests/RhConceptosPermisoTests.cs
+!/Galileo_API.Tests/RhProfesionesRequestTests.cs
 !/AGENTS.md
 /api-build
 /pruebas_prosoft

@@ -29,34 +29,47 @@ public sealed class FrmRHCatProfesionesDB(IConfiguration config)
 
     public ErrorDto Guardar(int codEmpresa, string usuario, RhCatProfesionGuardarRequest request)
     {
-        var codigo = request.esNueva
+        var esNueva = request.esNueva.GetValueOrDefault();
+        var codigo = esNueva
             ? (request.codigo ?? string.Empty).Trim().ToUpperInvariant()
             : (request.codigo ?? string.Empty).TrimEnd();
 
         if (string.IsNullOrWhiteSpace(codigo))
             return DbHelper.ErrorResponse(CodigoRequerido);
 
-        if (request.esNueva && request.descripcion is null)
+        if (esNueva && request.descripcion is null)
             return DbHelper.ErrorResponse("Debe enviar la descripción de la profesión.");
 
         const string sql = """
-            update dbo.RH_PROFESIONES with (updlock, serializable)
-            set DESCRIPCION = coalesce(@Descripcion, DESCRIPCION),
-                ACTIVO = @Activo
-            where COD_PROFESION = @Codigo
-
-            if @@rowcount > 0
-                select 1
-            else if @EsNueva = 1
+            if @EsNueva = 1
             begin
-                insert into dbo.RH_PROFESIONES
-                    (COD_PROFESION, DESCRIPCION, ACTIVO, REGISTRO_USUARIO, REGISTRO_FECHA)
-                values (@Codigo, @Descripcion, @Activo, @Usuario, dbo.Mygetdate())
+                if exists (
+                    select 1
+                    from dbo.RH_PROFESIONES with (updlock, serializable)
+                    where COD_PROFESION = @Codigo
+                )
+                    select 3
+                else
+                begin
+                    insert into dbo.RH_PROFESIONES
+                        (COD_PROFESION, DESCRIPCION, ACTIVO, REGISTRO_USUARIO, REGISTRO_FECHA)
+                    values (@Codigo, @Descripcion, @Activo, @Usuario, dbo.Mygetdate())
 
-                select 2
+                    select 2
+                end
             end
             else
-                select 0
+            begin
+                update dbo.RH_PROFESIONES with (updlock, serializable)
+                set DESCRIPCION = coalesce(@Descripcion, DESCRIPCION),
+                    ACTIVO = @Activo
+                where COD_PROFESION = @Codigo
+
+                if @@rowcount > 0
+                    select 1
+                else
+                    select 0
+            end
             """;
 
         var result = DbHelper.WithConn(_portalDb, codEmpresa, connection =>
@@ -68,7 +81,7 @@ public sealed class FrmRHCatProfesionesDB(IConfiguration config)
                 Codigo = codigo,
                 Descripcion = request.descripcion,
                 Activo = request.activo,
-                EsNueva = request.esNueva,
+                EsNueva = esNueva,
                 Usuario = usuario
             }, transaction);
             transaction.Commit();
@@ -78,11 +91,15 @@ public sealed class FrmRHCatProfesionesDB(IConfiguration config)
         if (result.Code < 0)
             return DbHelper.ErrorResponse(result.Description ?? "No se pudo guardar la profesión.");
 
-        return result.Result == 0
-            ? DbHelper.ErrorResponse(NoExiste)
-            : RegistrarBitacora(codEmpresa, usuario, codigo,
-                result.Result == 2 ? "Registra - WEB" : "Modifica - WEB",
-                "Profesión guardada correctamente.");
+        if (result.Result == 0)
+            return DbHelper.ErrorResponse(NoExiste);
+
+        if (result.Result == 3)
+            return DbHelper.ErrorResponse("Ya existe una profesión con el código indicado.");
+
+        var movimiento = result.Result == 2 ? "Registra - WEB" : "Modifica - WEB";
+        return RegistrarBitacora(codEmpresa, usuario, codigo, movimiento,
+            "Profesión guardada correctamente.");
     }
 
     public ErrorDto Eliminar(int codEmpresa, string usuario, string codigo)

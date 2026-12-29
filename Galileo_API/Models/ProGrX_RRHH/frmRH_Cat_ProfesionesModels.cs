@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 
 namespace Galileo_API.Models.ProGrX_RRHH;
@@ -17,5 +18,6 @@ public sealed class RhCatProfesionGuardarRequest
     [JsonRequired]
     public bool activo { get; set; }
 
-    public bool esNueva { get; set; }
+    [Required]
+    public bool? esNueva { get; set; } = false;
 }
