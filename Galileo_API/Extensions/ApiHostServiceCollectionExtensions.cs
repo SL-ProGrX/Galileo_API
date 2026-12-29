@@ -75,6 +75,8 @@ public static class ApiHostServiceCollectionExtensions
         services.AddScoped<AuthBL>();
         services.AddScoped<CsrfOriginValidationFilter>();
         services.AddScoped<EmpresaAccessFilter>();
+        services.AddScoped<IAccesoFormulario, AccesoFormulario>();
+        services.AddScoped<IAccesoOpcion, AccesoOpcion>();
         services.AddScoped<AntiforgeryFailureDetailsFilter>();
         // PILOTO CSRF: [ValidateAntiForgeryToken] requiere los servicios de ViewFeatures.
         services.AddControllersWithViews(options =>
