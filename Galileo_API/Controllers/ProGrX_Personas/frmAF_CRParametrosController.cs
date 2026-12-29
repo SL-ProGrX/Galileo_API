@@ -27,9 +27,12 @@ namespace Galileo.Controllers.ProGrX_Personas
 
         [Authorize]
         [HttpGet("AF_CRParametros_Obtener")]
-        public ErrorDto<List<AfCrParametrosData>> AF_CRParametros_Obtener(int CodEmpresa)
+        public ActionResult<ErrorDto<List<AfCrParametrosData>>> AF_CRParametros_Obtener(int CodEmpresa)
         {
-            return _bl.AF_CRParametros_Obtener(CodEmpresa);
+            if (!IntentarObtenerEmpresaValidada(CodEmpresa, out var empresa))
+                return Forbid();
+
+            return _bl.AF_CRParametros_Obtener(empresa);
         }
 
         [Authorize]
