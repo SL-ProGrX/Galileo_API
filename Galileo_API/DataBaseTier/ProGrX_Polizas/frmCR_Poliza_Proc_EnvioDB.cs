@@ -423,10 +423,15 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
 
                 Col("Folio", "No. Folio", 2000),
 
-                Col("PROVINCIA_DESC", "Provincia", 2000),
-                Col("CANTON_DESC", "Cantón", 2000),
-                Col("DISTRITO_DESC", "Distrito", 2000),
-                Col("DIRECCION", "Dirección Completa DE LA GARANTIA", 3000),
+                Col("PROVINCIA_DESC", "Provincia de la garantía", 2000),
+                Col("CANTON_DESC", "Cantón de la garantía", 2000),
+                Col("DISTRITO_DESC", "Distrito de la garantía", 2000),
+                Col("DIRECCION", "Dirección de la garantía", 3000),
+
+                Col("PROVINCIA_ASOCIADO_DESC", "Provincia del asociado", 2000),
+                Col("CANTON_ASOCIADO_DESC", "Cantón del asociado", 2000),
+                Col("DISTRITO_ASOCIADO_DESC", "Distrito del asociado", 2000),
+                Col("DIRECCION_PERSONA", "Dirección del asociado", 3000),
 
                 Col(GridConstants.Fields.CreditoMonto, "Monto del Crédito", 1800, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
                 Col("ValorConstruccion", "Monto de Construcción", 1800, GridConstants.Align.Right, GridConstants.Formats.Numeric2),
