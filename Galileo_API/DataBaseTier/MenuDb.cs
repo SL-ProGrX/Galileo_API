@@ -106,7 +106,7 @@ namespace Galileo.DataBaseTier
                 using var connection = new SqlConnection(_config.GetConnectionString(_connStrg));
                 return connection.Query<MenuDto>(sql, new { Usuario = usuario, Cliente = cliente, Formulario = formulario }).ToList();
             }
-            catch (Exception)
+            catch (SqlException)
             {
                 return [];
             }

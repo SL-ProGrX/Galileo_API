@@ -1,5 +1,7 @@
 using System.Security.Claims;
 using System.Reflection;
+using Galileo.DataBaseTier;
+using Microsoft.Extensions.Configuration;
 using Galileo_API.Controllers.ProGrX_RRHH;
 using Microsoft.AspNetCore.Authorization;
 using Galileo_API.Filters;
@@ -32,6 +34,21 @@ public class RequiereAccesoFormularioTests
         Assert.All(acciones, accion => Assert.True(
             controlador.IsDefined(typeof(AuthorizeAttribute), true) ||
             accion.IsDefined(typeof(AuthorizeAttribute), true)));
+    }
+
+    [Fact]
+    public void ConfiguracionDeConexionInvalidaNoSeOcultaComoFaltaDePermiso()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnString"] = "cadena-no-valida"
+            })
+            .Build();
+        var menu = new MenuDB(config);
+
+        Assert.Throws<ArgumentException>(() =>
+            menu.TieneAccesoFormulario("usuario", 1, "frmRH_Cat_Conceptos"));
     }
 
     [Fact]
