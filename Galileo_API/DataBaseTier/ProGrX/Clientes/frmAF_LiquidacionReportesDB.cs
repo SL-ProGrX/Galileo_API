@@ -136,7 +136,7 @@ namespace Galileo.DataBaseTier.ProGrX.Clientes
                     },
                     commandType: CommandType.StoredProcedure).ToList());
             result.Result ??= new List<T>();
-            return result!;
+            return result;
         }
 
         /// <summary>
