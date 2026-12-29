@@ -552,7 +552,10 @@ namespace Galileo.DataBaseTier
             return string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim();
         }
 
-        /// <summary>Valida la entidad pagadora y el origen de recursos cuando la forma de pago los requiere.</summary>
+        /// <summary>Código devuelto cuando el monto exige indicar pagador y origen; no se registró nada.</summary>
+        private const int CodigoFaltaOrigenRecursos = -2;
+
+        /// <summary>Valida la entidad pagadora y el origen de recursos; son obligatorios al superar el monto de la forma de pago.</summary>
         /// <param name="connection">Conexión abierta a la empresa.</param>
         /// <param name="request">Solicitud con la forma de pago y los códigos seleccionados.</param>
         /// <returns>Resultado de la validación de los catálogos relacionados.</returns>
@@ -569,12 +572,17 @@ namespace Galileo.DataBaseTier
                 return DbHelper.OkResponse("OK");
             }
 
-            if (request.cod_entidad_pago is null || request.cod_origen_recursos is null)
+            if ((request.cod_entidad_pago is null || request.cod_origen_recursos is null)
+                && SuperaMontoOrigenRecursos(connection, request))
             {
-                return DbHelper.ErrorResponse("Debe seleccionar el pagador y el origen de los recursos");
+                return new ErrorDto
+                {
+                    Code = CodigoFaltaOrigenRecursos,
+                    Description = "El monto supera el permitido para la forma de pago: seleccione el pagador y el origen de los recursos"
+                };
             }
 
-            var entidadExiste = connection.ExecuteScalar<int>(
+            var entidadExiste = request.cod_entidad_pago is null || connection.ExecuteScalar<int>(
                 @"select count(1)
                   from SIF_ENTIDADES_PAGO
                   where COD_ENTIDAD_PAGO = @EntidadPago
@@ -586,7 +594,7 @@ namespace Galileo.DataBaseTier
                 return DbHelper.ErrorResponse("La entidad pagadora seleccionada no existe o se encuentra inactiva");
             }
 
-            var origenExiste = connection.ExecuteScalar<int>(
+            var origenExiste = request.cod_origen_recursos is null || connection.ExecuteScalar<int>(
                 @"select count(1)
                   from SIF_ORIGEN_RECURSOS
                   where COD_ORIGEN_RECURSOS = @OrigenRecursos
@@ -596,6 +604,32 @@ namespace Galileo.DataBaseTier
             return origenExiste
                 ? DbHelper.OkResponse("OK")
                 : DbHelper.ErrorResponse("El origen de recursos seleccionado no existe o se encuentra inactivo");
+        }
+
+        /// <summary>Indica si el monto en divisa extranjera supera OR_DIARIO_MONTO (misma regla de spCajas_Transac_Validacion).</summary>
+        /// <param name="connection">Conexión abierta a la empresa.</param>
+        /// <param name="request">Solicitud con la forma de pago, monto, divisa y tipo de cambio.</param>
+        /// <returns>True cuando se deben exigir el pagador y el origen de los recursos.</returns>
+        private static bool SuperaMontoOrigenRecursos(SqlConnection connection, CajasDesglocePagoRequest request)
+        {
+            const string sql = @"
+                select count(1)
+                from SIF_FORMAS_PAGO F
+                cross join SIF_EMPRESA E
+                cross join (select top (1) COD_DIVISA from vSys_Divisas where DIVISA_LOCAL = 0) D
+                where F.COD_FORMA_PAGO = @FormaPago
+                  and F.OR_DIARIO_MONTO < @Monto / nullif(
+                        case when @TipoCambio = 1 or @Divisa <> 'DOL'
+                             then abs(dbo.fxCntXTipoCambio(E.COD_EMPRESA_ENLACE, D.COD_DIVISA, dbo.MyGetdate(), 'C'))
+                             else @TipoCambio end, 0)";
+
+            return connection.ExecuteScalar<int>(sql, new
+            {
+                FormaPago = request.cod_forma_pago,
+                Monto = request.monto,
+                TipoCambio = request.tipo_cambio,
+                Divisa = request.cod_divisa?.Trim()
+            }) > 0;
         }
 
         /// <summary>Valida el estado del depósito conforme al parámetro 10 de Cajas.</summary>

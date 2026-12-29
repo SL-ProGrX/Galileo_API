@@ -29,6 +29,10 @@ namespace Galileo.BusinessLogic
         {
             return _reportingServicesDB.ReportesInfo(CodEmpresa);
         }
+        public Task<ErrorDto<string>> ReportesLogo(int CodEmpresa)
+        {
+            return _reportingServicesDB.ReportesLogo(CodEmpresa);
+        }
 
     }
 }

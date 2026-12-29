@@ -69,5 +69,14 @@ namespace Galileo.Controllers
            return _reportingServicesBL.ReportesInfo(CodEmpresa);
         }
 
+        /// <summary>
+        /// Obtiene el logo de la empresa como data URL para los reportes generados en el navegador.
+        /// </summary>
+        [HttpGet("ReportesLogo/{CodEmpresa}")]
+        public Task<ErrorDto<string>> ReportesLogo(int CodEmpresa)
+        {
+            return _reportingServicesBL.ReportesLogo(CodEmpresa);
+        }
+
     }
 }
