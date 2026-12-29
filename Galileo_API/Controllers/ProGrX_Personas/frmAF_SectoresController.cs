@@ -1,10 +1,14 @@
 ﻿using Galileo.Models.ERROR;
 using Galileo_API.Models.ProGrX_Personas;
 using Galileo_API.BusinessLogic.ProGrX_Personas;
+using Galileo_API.Filters;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Galileo_API.Controllers.ProGrX_Personas
 {
+    [Authorize]
+    [RequiereAccesoFormulario("frmAF_Sectores")]
     [ApiController]
     [Route("api/[controller]")]
     public class FrmAfSectoresController : ControllerBase
