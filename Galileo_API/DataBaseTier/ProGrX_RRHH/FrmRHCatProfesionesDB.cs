@@ -8,6 +8,15 @@ public sealed class FrmRHCatProfesionesDB(IConfiguration config)
 {
     private const string CodigoRequerido = "Debe indicar el código de la profesión.";
     private const string NoExiste = "La profesión ya no existe. Recargue el catálogo.";
+    private static readonly RhCatalogoMensajes Mensajes = new(
+        CodigoRequerido,
+        NoExiste,
+        "No se pudo guardar la profesión.",
+        "Ya existe una profesión con el código indicado.",
+        "Profesión guardada correctamente.",
+        "No se pudo eliminar la profesión.",
+        "Profesión eliminada correctamente.",
+        "Catálogo de Profesión:  ");
     private readonly PortalDB _portalDb = new(config);
     private readonly RhCatalogoOperaciones _operaciones = new(config);
 
@@ -69,49 +78,23 @@ public sealed class FrmRHCatProfesionesDB(IConfiguration config)
             end
             """;
 
-        var result = _operaciones.Guardar(codEmpresa, sql, new
-            {
-                Codigo = codigo,
-                Descripcion = request.descripcion,
-                Activo = request.activo,
-                EsNueva = esNueva,
-                Usuario = usuario
-            });
-
-        if (result.Code < 0)
-            return DbHelper.ErrorResponse(result.Description ?? "No se pudo guardar la profesión.");
-
-        if (result.Result == 0)
-            return DbHelper.ErrorResponse(NoExiste);
-
-        if (result.Result == 3)
-            return DbHelper.ErrorResponse("Ya existe una profesión con el código indicado.");
-
-        var movimiento = result.Result == 2 ? "Registra - WEB" : "Modifica - WEB";
-        return RegistrarBitacora(codEmpresa, usuario, codigo, movimiento,
-            "Profesión guardada correctamente.");
+        return _operaciones.Guardar(codEmpresa, usuario, codigo, sql, new
+        {
+            Codigo = codigo,
+            Descripcion = request.descripcion,
+            Activo = request.activo,
+            EsNueva = esNueva,
+            Usuario = usuario
+        }, Mensajes);
     }
 
     public ErrorDto Eliminar(int codEmpresa, string usuario, string codigo)
     {
-        codigo = (codigo ?? string.Empty).TrimEnd();
-        if (string.IsNullOrWhiteSpace(codigo))
-            return DbHelper.ErrorResponse(CodigoRequerido);
-
         const string sql = """
             delete from dbo.RH_PROFESIONES where COD_PROFESION = @Codigo
             select @@rowcount
             """;
 
-        var resultado = DbHelper.ExecuteSingleQuery<int>(_portalDb, codEmpresa, sql, 0, new { Codigo = codigo });
-        if (resultado.Code < 0)
-            return DbHelper.ErrorResponse(resultado.Description ?? "No se pudo eliminar la profesión.");
-
-        return resultado.Result == 0
-            ? DbHelper.ErrorResponse(NoExiste)
-            : RegistrarBitacora(codEmpresa, usuario, codigo, "Elimina - WEB", "Profesión eliminada correctamente.");
+        return _operaciones.Eliminar(codEmpresa, usuario, codigo, sql, Mensajes);
     }
-
-    private ErrorDto RegistrarBitacora(int codEmpresa, string usuario, string codigo, string movimiento, string mensaje)
-        => _operaciones.RegistrarBitacora(codEmpresa, usuario, movimiento, $"Catálogo de Profesión:  {codigo}", mensaje);
 }

@@ -8,6 +8,15 @@ public sealed class FrmRHCatIncapacidadesDB(IConfiguration config)
 {
     private const string CodigoRequerido = "Debe indicar el código de la incapacidad.";
     private const string NoExiste = "La incapacidad ya no existe. Recargue el catálogo.";
+    private static readonly RhCatalogoMensajes Mensajes = new(
+        CodigoRequerido,
+        NoExiste,
+        "No se pudo guardar la incapacidad.",
+        "Ya existe una incapacidad con el código indicado.",
+        "Tipo de incapacidad guardado correctamente.",
+        "No se pudo eliminar la incapacidad.",
+        "Tipo de incapacidad eliminado correctamente.",
+        "Tipo de Incapacidad: ");
     private readonly PortalDB _portalDb = new(config);
     private readonly RhCatalogoOperaciones _operaciones = new(config);
 
@@ -78,52 +87,26 @@ public sealed class FrmRHCatIncapacidadesDB(IConfiguration config)
             end
             """;
 
-        var result = _operaciones.Guardar(codEmpresa, sql, new
-            {
-                Codigo = codigo,
-                Descripcion = request.descripcion,
-                Activo = request.activo,
-                RequiereAutorizacion = request.requiereAutorizacion,
-                PorcPatrono = request.porcPatrono,
-                CodConcepto = request.codConcepto,
-                EsNueva = esNueva,
-                Usuario = usuario
-            });
-
-        if (result.Code < 0)
-            return DbHelper.ErrorResponse(result.Description ?? "No se pudo guardar la incapacidad.");
-
-        if (result.Result == 0)
-            return DbHelper.ErrorResponse(NoExiste);
-
-        if (result.Result == 3)
-            return DbHelper.ErrorResponse("Ya existe una incapacidad con el código indicado.");
-
-        var movimiento = result.Result == 2 ? "Registra - WEB" : "Modifica - WEB";
-        return RegistrarBitacora(codEmpresa, usuario, codigo, movimiento,
-            "Tipo de incapacidad guardado correctamente.");
+        return _operaciones.Guardar(codEmpresa, usuario, codigo, sql, new
+        {
+            Codigo = codigo,
+            Descripcion = request.descripcion,
+            Activo = request.activo,
+            RequiereAutorizacion = request.requiereAutorizacion,
+            PorcPatrono = request.porcPatrono,
+            CodConcepto = request.codConcepto,
+            EsNueva = esNueva,
+            Usuario = usuario
+        }, Mensajes);
     }
 
     public ErrorDto Eliminar(int codEmpresa, string usuario, string codigo)
     {
-        codigo = (codigo ?? string.Empty).TrimEnd();
-        if (string.IsNullOrWhiteSpace(codigo))
-            return DbHelper.ErrorResponse(CodigoRequerido);
-
         const string sql = """
             delete from dbo.RH_INCAPACIDADES_TIPOS where COD_INCAPACIDAD = @Codigo
             select @@rowcount
             """;
 
-        var resultado = DbHelper.ExecuteSingleQuery<int>(_portalDb, codEmpresa, sql, 0, new { Codigo = codigo });
-        if (resultado.Code < 0)
-            return DbHelper.ErrorResponse(resultado.Description ?? "No se pudo eliminar la incapacidad.");
-
-        return resultado.Result == 0
-            ? DbHelper.ErrorResponse(NoExiste)
-            : RegistrarBitacora(codEmpresa, usuario, codigo, "Elimina - WEB", "Tipo de incapacidad eliminado correctamente.");
+        return _operaciones.Eliminar(codEmpresa, usuario, codigo, sql, Mensajes);
     }
-
-    private ErrorDto RegistrarBitacora(int codEmpresa, string usuario, string codigo, string movimiento, string mensaje)
-        => _operaciones.RegistrarBitacora(codEmpresa, usuario, movimiento, $"Tipo de Incapacidad: {codigo}", mensaje);
 }

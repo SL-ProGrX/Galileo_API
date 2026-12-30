@@ -5,14 +5,24 @@ using Galileo.Models.Security;
 
 namespace Galileo_API.DataBaseTier.ProGrX_RRHH;
 
+internal sealed record RhCatalogoMensajes(
+    string CodigoRequerido,
+    string NoExiste,
+    string ErrorGuardar,
+    string Duplicado,
+    string Guardado,
+    string ErrorEliminar,
+    string Eliminado,
+    string DetalleBitacora);
+
 internal sealed class RhCatalogoOperaciones(IConfiguration config)
 {
     private readonly PortalDB _portalDb = new(config);
     private readonly MSecurityMainDb _bitacora = new(config);
 
-    public ErrorDto<int> Guardar(int codEmpresa, string sql, object parametros)
+    public ErrorDto Guardar(int codEmpresa, string usuario, string codigo, string sql, object parametros, RhCatalogoMensajes mensajes)
     {
-        return DbHelper.WithConn(_portalDb, codEmpresa, connection =>
+        var resultado = DbHelper.WithConn(_portalDb, codEmpresa, connection =>
         {
             connection.Open();
             using var transaction = connection.BeginTransaction();
@@ -20,9 +30,34 @@ internal sealed class RhCatalogoOperaciones(IConfiguration config)
             transaction.Commit();
             return accion;
         });
+
+        if (resultado.Code < 0)
+            return DbHelper.ErrorResponse(resultado.Description ?? mensajes.ErrorGuardar);
+        if (resultado.Result == 0)
+            return DbHelper.ErrorResponse(mensajes.NoExiste);
+        if (resultado.Result == 3)
+            return DbHelper.ErrorResponse(mensajes.Duplicado);
+
+        var movimiento = resultado.Result == 2 ? "Registra - WEB" : "Modifica - WEB";
+        return RegistrarBitacora(codEmpresa, usuario, movimiento, mensajes.DetalleBitacora + codigo, mensajes.Guardado);
     }
 
-    public ErrorDto RegistrarBitacora(int empresa, string usuario, string movimiento, string detalle, string mensaje)
+    public ErrorDto Eliminar(int codEmpresa, string usuario, string codigo, string sql, RhCatalogoMensajes mensajes)
+    {
+        codigo = (codigo ?? string.Empty).TrimEnd();
+        if (string.IsNullOrWhiteSpace(codigo))
+            return DbHelper.ErrorResponse(mensajes.CodigoRequerido);
+
+        var resultado = DbHelper.ExecuteSingleQuery<int>(_portalDb, codEmpresa, sql, 0, new { Codigo = codigo });
+        if (resultado.Code < 0)
+            return DbHelper.ErrorResponse(resultado.Description ?? mensajes.ErrorEliminar);
+
+        return resultado.Result == 0
+            ? DbHelper.ErrorResponse(mensajes.NoExiste)
+            : RegistrarBitacora(codEmpresa, usuario, "Elimina - WEB", mensajes.DetalleBitacora + codigo, mensajes.Eliminado);
+    }
+
+    private ErrorDto RegistrarBitacora(int empresa, string usuario, string movimiento, string detalle, string mensaje)
     {
         var resultado = _bitacora.Bitacora(new BitacoraInsertarDto
         {
