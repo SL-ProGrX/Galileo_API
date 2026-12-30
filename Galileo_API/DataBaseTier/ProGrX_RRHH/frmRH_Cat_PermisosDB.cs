@@ -40,7 +40,7 @@ public sealed class FrmRHCatPermisosDB(IConfiguration config)
     {
         var esNueva = request.esNueva;
         var codigo = esNueva
-            ? request.codigo ?? string.Empty
+            ? (request.codigo ?? string.Empty).Trim()
             : (request.codigo ?? string.Empty).TrimEnd();
 
         if (string.IsNullOrWhiteSpace(codigo))
@@ -74,7 +74,7 @@ public sealed class FrmRHCatPermisosDB(IConfiguration config)
             begin
                 update dbo.RH_PERMISOS_TIPOS with (updlock, serializable)
                 set DESCRIPCION = coalesce(@Descripcion, DESCRIPCION),
-                    ACTIVO = @Activo, REQUIERE_AUTORIZACION = @RequiereAutorizacion, PERMISO_HRS_MAX = @HorasMaximas, PERMISO_CGS = @ConGoceSalario
+                    ACTIVO = @Activo, REQUIERE_AUTORIZACION = @RequiereAutorizacion, PERMISO_HRS_MAX = coalesce(@HorasMaximas, PERMISO_HRS_MAX), PERMISO_CGS = @ConGoceSalario
                 where PERMISO_TIPO = @Codigo
 
                 if @@rowcount > 0
