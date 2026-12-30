@@ -440,6 +440,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
                 Col("NumeroFinca", "No. Finca", 2000),
                 Col("AreaFinca", "Area Finca", 2000),
                 Col("NumPlanoCatastro", "Plano Castro", 2000),
+                Col("LATITUD", "Latitud", 1800, GridConstants.Align.Right),
+                Col("LONGITUD", "Longitud", 1800, GridConstants.Align.Right),
 
                 Col(GridConstants.Fields.Movimiento, "Tipo", 2000),
 
