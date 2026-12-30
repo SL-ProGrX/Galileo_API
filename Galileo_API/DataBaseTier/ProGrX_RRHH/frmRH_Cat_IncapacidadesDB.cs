@@ -1,18 +1,15 @@
-using Dapper;
 using Galileo.DataBaseTier;
 using Galileo.Models.ERROR;
-using Galileo.Models.Security;
 using Galileo_API.Models.ProGrX_RRHH;
 
 namespace Galileo_API.DataBaseTier.ProGrX_RRHH;
 
 public sealed class FrmRHCatIncapacidadesDB(IConfiguration config)
 {
-    private const int ModuloRRHH = 23;
     private const string CodigoRequerido = "Debe indicar el código de la incapacidad.";
     private const string NoExiste = "La incapacidad ya no existe. Recargue el catálogo.";
     private readonly PortalDB _portalDb = new(config);
-    private readonly MSecurityMainDb _bitacora = new(config);
+    private readonly RhCatalogoOperaciones _operaciones = new(config);
 
     public ErrorDto<List<RhCatIncapacidadData>> Obtener(int codEmpresa)
     {
@@ -46,8 +43,8 @@ public sealed class FrmRHCatIncapacidadesDB(IConfiguration config)
         if (string.IsNullOrWhiteSpace(codigo))
             return DbHelper.ErrorResponse(CodigoRequerido);
 
-        if (esNueva && request.descripcion is null)
-            return DbHelper.ErrorResponse("Debe enviar la descripción de la incapacidad.");
+        if ((esNueva || request.descripcion is not null) && string.IsNullOrWhiteSpace(request.descripcion))
+            return DbHelper.ErrorResponse("Debe indicar la descripción de la incapacidad.");
 
         const string sql = """
             if @EsNueva = 1
@@ -81,11 +78,7 @@ public sealed class FrmRHCatIncapacidadesDB(IConfiguration config)
             end
             """;
 
-        var result = DbHelper.WithConn(_portalDb, codEmpresa, connection =>
-        {
-            connection.Open();
-            using var transaction = connection.BeginTransaction();
-            var accion = connection.QuerySingle<int>(sql, new
+        var result = _operaciones.Guardar(codEmpresa, sql, new
             {
                 Codigo = codigo,
                 Descripcion = request.descripcion,
@@ -95,10 +88,7 @@ public sealed class FrmRHCatIncapacidadesDB(IConfiguration config)
                 CodConcepto = request.codConcepto,
                 EsNueva = esNueva,
                 Usuario = usuario
-            }, transaction);
-            transaction.Commit();
-            return accion;
-        });
+            });
 
         if (result.Code < 0)
             return DbHelper.ErrorResponse(result.Description ?? "No se pudo guardar la incapacidad.");
@@ -135,18 +125,5 @@ public sealed class FrmRHCatIncapacidadesDB(IConfiguration config)
     }
 
     private ErrorDto RegistrarBitacora(int codEmpresa, string usuario, string codigo, string movimiento, string mensaje)
-    {
-        var resultado = _bitacora.Bitacora(new BitacoraInsertarDto
-        {
-            EmpresaId = codEmpresa,
-            Usuario = usuario,
-            Modulo = ModuloRRHH,
-            Movimiento = movimiento,
-            DetalleMovimiento = $"Tipo de Incapacidad: {codigo}"
-        });
-
-        return resultado.Code < 0
-            ? new ErrorDto { Code = 1, Description = $"{mensaje} La bitácora no se pudo registrar. {resultado.Description}" }
-            : DbHelper.OkResponse(mensaje);
-    }
+        => _operaciones.RegistrarBitacora(codEmpresa, usuario, movimiento, $"Tipo de Incapacidad: {codigo}", mensaje);
 }
