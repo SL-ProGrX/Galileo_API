@@ -76,6 +76,52 @@ namespace Galileo.Controllers
         }
 
 
+        [HttpPost("Documentos_Backup_Obtener")]
+        [ValidateAntiForgeryToken]
+        public ErrorDto<List<DocumentosArchivoDto>> Documentos_Backup_Obtener(
+            [FromQuery] int CodEmpresa,
+            [FromBody] GaDocumento filtros)
+        {
+            return BL_GA_Documentos.Documentos_Backup_Obtener(CodEmpresa, filtros);
+        }
+
+
+        [HttpPost("Documentos_RegistrarConsulta")]
+        [ValidateAntiForgeryToken]
+        public ErrorDto Documentos_RegistrarConsulta(
+            [FromQuery] int CodEmpresa,
+            [FromBody] GaDocumentoMovimientoRequest request)
+        {
+            return BL_GA_Documentos.Documentos_RegistrarConsulta(CodEmpresa, request);
+        }
+
+
+        [HttpGet("Documentos_Bitacora_Obtener")]
+        public ErrorDto<List<GaDocumentoBitacoraDto>> Documentos_Bitacora_Obtener(
+            [FromQuery] int CodEmpresa,
+            [FromQuery] long fileId)
+        {
+            return BL_GA_Documentos.Documentos_Bitacora_Obtener(CodEmpresa, fileId);
+        }
+
+
+        [HttpPost("Documentos_Restaurar")]
+        [ValidateAntiForgeryToken]
+        public ErrorDto Documentos_Restaurar(
+            [FromQuery] int CodEmpresa,
+            [FromBody] GaDocumentoMovimientoRequest request)
+        {
+            return BL_GA_Documentos.Documentos_Restaurar(CodEmpresa, request);
+        }
+
+
+        [HttpGet("Almacenamiento_Obtener")]
+        public ErrorDto<GaAlmacenamientoDto> Almacenamiento_Obtener([FromQuery] int CodEmpresa)
+        {
+            return BL_GA_Documentos.Almacenamiento_Obtener(CodEmpresa);
+        }
+
+
         [HttpDelete("Documentos_Eliminar")]
         [ValidateAntiForgeryToken]
         public ErrorDto Documentos_Eliminar(

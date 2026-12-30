@@ -207,21 +207,40 @@ SELECT dbo.fxPat_Planillas_Comprobante(
                         }
                     }
 
-                    var cargados = await conn.QueryAsync<FrmAhPlanillaDirectaCargadoDto>(
-                        sqlConsulta,
-                        new
-                        {
-                            Institucion = request.cod_institucion,
-                            Documento = request.num_doc.Trim(),
-                            Proceso = request.proceso,
-                            Tipo = tipoAporte,
-                            Usuario = request.registro_usuario.Trim(),
-                            Nombre = request.archivo.Trim()
-                        },
+                    var parametrosConsulta = new
+                    {
+                        Institucion = request.cod_institucion,
+                        Documento = request.num_doc.Trim(),
+                        Proceso = request.proceso,
+                        Tipo = tipoAporte,
+                        Usuario = request.registro_usuario.Trim(),
+                        Nombre = request.archivo.Trim()
+                    };
+
+                    Task<IEnumerable<FrmAhPlanillaDirectaCargadoDto>> ConsultarCarga() =>
+                        conn.QueryAsync<FrmAhPlanillaDirectaCargadoDto>(
+                            sqlConsulta,
+                            parametrosConsulta,
+                            transaction: transaction,
+                            commandTimeout: tiempoEsperaSegundos,
+                            commandType: CommandType.Text);
+
+                    // La consulta resuelve las cédulas alternas antes de buscar repetidos.
+                    var cargados = await ConsultarCarga();
+
+                    var omitidos = await conn.ExecuteScalarAsync<int>(
+                        SqlOmitirRepetidos,
+                        Ah_PlanillaDirecta_ParametrosDuplicados(
+                            request.cod_institucion,
+                            request.proceso,
+                            request.tipo_aporte,
+                            request.num_doc,
+                            request.registro_usuario),
                         transaction: transaction,
-                        commandTimeout: tiempoEsperaSegundos,
-                        commandType: CommandType.Text);
-                    response = cargados.ToList();
+                        commandTimeout: tiempoEsperaSegundos);
+
+                    // Se vuelve a consultar para recalcular el resumen sin lo omitido.
+                    response = (omitidos > 0 ? await ConsultarCarga() : cargados).ToList();
 
                     await transaction.CommitAsync();
                     return DbHelper.CreateOkResponse(response);

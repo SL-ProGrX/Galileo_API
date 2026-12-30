@@ -38,47 +38,26 @@ namespace Galileo_API.DataBaseTier.ProGrX_Procesos.frmCC_ProcesoMensualDB
         /// </summary>
         /// <param name="codEmpresa">Código de la empresa.</param>
         /// <param name="request">Parámetros de la generación.</param>
+        /// <param name="reportarProgreso">Acción que informa total de pasos, pasos completados y paso en ejecución.</param>
         /// <returns>Resultado de la ejecución.</returns>
-        public ErrorDto<bool> CcProcesoMensual_GeneraDeducciones_Ejecutar(int codEmpresa,  CcProcesoMensualGeneraDeduccionesRequest request)
+        public ErrorDto<bool> CcProcesoMensual_GeneraDeducciones_Ejecutar(
+            int codEmpresa,
+            CcProcesoMensualGeneraDeduccionesRequest request,
+            Action<int, int, string>? reportarProgreso = null)
         {
             using var connection = DbHelper.OpenConnection(_portalDb, codEmpresa);
          
             try
             {
-                var globalesDto = _mProGrx.sbSifParametrosInicializa(codEmpresa, request.Usuario); //codContabilidad
-                var glngFechaCR = globalesDto?.Result?.GlngFechaCR ?? 0;
+                var pasos = ObtenerPasosGeneracion(connection, codEmpresa, request);
 
-                _mGeneral.CcProcesoMensual_ProcesosAdd_Ejecutar(connection, codEmpresa, "02", "PRE", request.Usuario, request.CodInstitucion, request.FechaProceso);
-
-                var config = ObtenerConfiguracionGeneracion(connection, request.CodInstitucion);
-
-                Helpers.CcProcesoMensualCreditosHelperDb.SbCrCalculaSaldoMes(connection, request.CodInstitucion, 0);
-
-                var fechaAnterior = ObtenerFechaAnteriorHistorica(request.FechaProceso, codEmpresa, config.HistoricoCobroEnvio);
-
-                if (DebeProcesar(config.CodigoCreditosEnv))
+                for (var i = 0; i < pasos.Count; i++)
                 {
-                    ProcesarCreditosEnvio(connection, request, glngFechaCR, fechaAnterior);
+                    reportarProgreso?.Invoke(pasos.Count, i, pasos[i].Descripcion);
+                    pasos[i].Ejecutar();
                 }
 
-                CodificacionEnvio_Ejecutar(connection, request);
-                CreditoCambioDeducciones_Ejecutar(connection, request);
-                ExclusionPoliticaGeneral_Ejecutar(connection, request);
-
-                var planillaConfig = ObtenerConfigPlanillaEnvio(connection, request.CodInstitucion);
-
-                ComparacionSiAplica_Ejecutar(connection, request,planillaConfig);
-
-                AjustesPorPlanilla_Ejecutar(connection, request,planillaConfig);
-
-                CreditoCambioDeducciones_Ejecutar(connection, request);
-
-                ActualizarEstadoGeneracion(connection, request.CodInstitucion);
-
-                RegistrarBitacoraGeneracion( connection, codEmpresa,request);
-
-             
-                _mGeneral.CcProcesoMensual_ProcesosAdd_Ejecutar(connection, codEmpresa, "02", "POS", request.Usuario, request.CodInstitucion, request.FechaProceso);
+                reportarProgreso?.Invoke(pasos.Count, pasos.Count, "Deducciones generadas correctamente.");
 
                 return DbHelper.CreateOkResponse(true);
             }
@@ -89,6 +68,66 @@ namespace Galileo_API.DataBaseTier.ProGrX_Procesos.frmCC_ProcesoMensualDB
                     -1,
                     false);
             }
+        }
+
+        /// <summary>
+        /// Arma, en orden de ejecución, los pasos de la generación de deducciones.
+        /// </summary>
+        /// <param name="connection">Conexión activa a base de datos.</param>
+        /// <param name="codEmpresa">Código de la empresa.</param>
+        /// <param name="request">Parámetros de la generación.</param>
+        /// <returns>Pasos con su descripción y la acción a ejecutar.</returns>
+        private List<(string Descripcion, Action Ejecutar)> ObtenerPasosGeneracion(
+            IDbConnection connection,
+            int codEmpresa,
+            CcProcesoMensualGeneraDeduccionesRequest request)
+        {
+            var globalesDto = _mProGrx.sbSifParametrosInicializa(codEmpresa, request.Usuario); //codContabilidad
+            var glngFechaCR = globalesDto?.Result?.GlngFechaCR ?? 0;
+            _mGeneral.CcProcesoMensual_ProcesosAdd_Ejecutar(connection, codEmpresa, "02", "PRE", request.Usuario, request.CodInstitucion, request.FechaProceso);
+
+            var config = ObtenerConfiguracionGeneracion(connection, request.CodInstitucion);
+
+            var pasos = new List<(string Descripcion, Action Ejecutar)>
+            {
+                ("Calculando saldo del mes...", () => Helpers.CcProcesoMensualCreditosHelperDb.SbCrCalculaSaldoMes(connection, request.CodInstitucion, 0))
+            };
+
+            if (DebeProcesar(config.CodigoCreditosEnv))
+            {
+                pasos.Add(("Limpiando información anterior...", () =>
+                {
+                    var fechaAnterior = ObtenerFechaAnteriorHistorica(request.FechaProceso, codEmpresa, config.HistoricoCobroEnvio);
+                    EliminarDetalleEnvioAnterior(connection, request.CodInstitucion, request.FechaProceso, fechaAnterior);
+                }));
+                AgregarPasosEnvioCreditos(pasos, connection, request, glngFechaCR);
+                pasos.Add(("Procesando casos con doble deducción...", () => InsertarDobleDeduccion(connection, request)));
+            }
+
+            pasos.Add(("Codificando...", () => CodificacionEnvio_Ejecutar(connection, request)));
+            if (request.AplicaCambioDeducciones)
+            {
+                pasos.Add(("Revisando y aplicando cambios manuales...", () => CreditoCambioDeducciones_Ejecutar(connection, request)));
+            }
+            pasos.Add(("Excluyendo casos vía política general...", () => ExclusionPoliticaGeneral_Ejecutar(connection, request)));
+            pasos.Add(("Revisando variaciones y ajustes de la planilla...", () =>
+            {
+                var planillaConfig = ObtenerConfigPlanillaEnvio(connection, request.CodInstitucion);
+                ComparacionSiAplica_Ejecutar(connection, request, planillaConfig);
+                AjustesPorPlanilla_Ejecutar(connection, request, planillaConfig);
+            }));
+            if (request.AplicaCambioDeducciones)
+            {
+                pasos.Add(("Aplicando cambios manuales finales...", () => CreditoCambioDeducciones_Ejecutar(connection, request)));
+            }
+            pasos.Add(("Registrando estado y bitácora...", () =>
+            {
+                ActualizarEstadoGeneracion(connection, request.CodInstitucion);
+                RegistrarBitacoraGeneracion(connection, codEmpresa, request);
+            }));
+            pasos.Add(("Ejecutando procedimientos finales...", () => _mGeneral.CcProcesoMensual_ProcesosAdd_Ejecutar(connection, codEmpresa, "02", "POS", request.Usuario, request.CodInstitucion, request.FechaProceso)));
+
+            return pasos;
         }
 
         /// <summary>
@@ -142,29 +181,6 @@ namespace Galileo_API.DataBaseTier.ProGrX_Procesos.frmCC_ProcesoMensualDB
         }
 
         /// <summary>
-        /// Ejecuta el flujo de procesamiento de créditos para envío.
-        /// </summary>
-        /// <param name="connection">Conexión activa a base de datos.</param>
-        /// <param name="request">Parámetros del proceso.</param>
-        /// <param name="glngFechaCR">Fecha CR del sistema.</param>
-        /// <param name="fechaAnterior">Fecha histórica anterior.</param>
-        private static void ProcesarCreditosEnvio(IDbConnection connection, CcProcesoMensualGeneraDeduccionesRequest request, decimal glngFechaCR, decimal fechaAnterior)
-        {
-            EliminarDetalleEnvioAnterior(connection, request.CodInstitucion, request.FechaProceso, fechaAnterior);
-
-            if (request.UsaPlanillaTransito)
-            {
-                MProcesoMensualDb.SbCrEnviaConPlanillaTransito(connection, request.CodInstitucion, glngFechaCR, request.FechaProceso);
-            }
-            else
-            {
-                EjecutarEnvioCreditos(connection, request);
-            }
-
-            InsertarDobleDeduccion(connection, request);
-        }
-
-        /// <summary>
         /// Elimina detalle de envío previo para evitar duplicados en la generación.
         /// </summary>
         /// <param name="connection">Conexión activa a base de datos.</param>
@@ -187,17 +203,29 @@ namespace Galileo_API.DataBaseTier.ProGrX_Procesos.frmCC_ProcesoMensualDB
         }
 
         /// <summary>
-        /// Ejecuta el envío de créditos ordinarios y mora.
+        /// Agrega los pasos de envío de créditos, en tránsito o por cuotas ordinarias y mora.
         /// </summary>
+        /// <param name="pasos">Lista de pasos de la generación.</param>
         /// <param name="connection">Conexión activa a base de datos.</param>
         /// <param name="request">Parámetros del proceso.</param>
-        private static void EjecutarEnvioCreditos(IDbConnection connection, CcProcesoMensualGeneraDeduccionesRequest request)
+        /// <param name="glngFechaCR">Fecha CR del sistema.</param>
+        private static void AgregarPasosEnvioCreditos(
+            List<(string Descripcion, Action Ejecutar)> pasos,
+            IDbConnection connection,
+            CcProcesoMensualGeneraDeduccionesRequest request,
+            decimal glngFechaCR)
         {
-            ActivarCuotas(connection, request);
-            EnviarCuotaOrdinaria(connection, request, 0);
-            EnviarCuotaOrdinaria(connection, request, 1);
-            EnviarCuotaOrdinaria(connection, request, 2);
-            EnviaMora(connection, request);
+            if (request.UsaPlanillaTransito)
+            {
+                pasos.Add(("Procesando planilla en tránsito...", () => MProcesoMensualDb.SbCrEnviaConPlanillaTransito(connection, request.CodInstitucion, glngFechaCR, request.FechaProceso)));
+                return;
+            }
+
+            pasos.Add(("Activando cuotas ordinarias...", () => ActivarCuotas(connection, request)));
+            pasos.Add(("Procesando cuotas ordinarias, Pt.1 inicializando...", () => EnviarCuotaOrdinaria(connection, request, 0)));
+            pasos.Add(("Procesando cuotas ordinarias, Pt.2 créditos...", () => EnviarCuotaOrdinaria(connection, request, 1)));
+            pasos.Add(("Procesando cuotas ordinarias, Pt.3 recaudos...", () => EnviarCuotaOrdinaria(connection, request, 2)));
+            pasos.Add(("Procesando cuotas atrasadas...", () => EnviaMora(connection, request)));
         }
 
         /// <summary>

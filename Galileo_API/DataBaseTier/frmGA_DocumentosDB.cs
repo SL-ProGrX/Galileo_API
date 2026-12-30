@@ -6,10 +6,11 @@ using System.Data;
 
 namespace Galileo.DataBaseTier
 {
-    public class FrmGaDocumentosDb
+    public partial class FrmGaDocumentosDb
     {
         private readonly IConfiguration _config;
         private const string connectionStringName = "GAConnString";
+        private const int LargoMaximoNotas = 1000;
 
         public FrmGaDocumentosDb(IConfiguration config)
         {
@@ -58,6 +59,7 @@ namespace Galileo.DataBaseTier
         public ErrorDto Documentos_Insertar(int CodEmpresa, DocumentosArchivoDto data)
         {
             ErrorDto resp = new ErrorDto();
+            var bitacoraRegistrada = true;
             try
             {
                 if (data is null)
@@ -75,6 +77,13 @@ namespace Galileo.DataBaseTier
                     {
                         Code = -1,
                         Description = "Seleccione el tipo, indique la llave 01 y cargue un archivo con contenido."
+                    };
+
+                if (data.notas?.Length > LargoMaximoNotas)
+                    return new ErrorDto
+                    {
+                        Code = -1,
+                        Description = $"Las notas no pueden superar los {LargoMaximoNotas} caracteres."
                     };
 
                 using (var connection = new SqlConnection(_config.GetConnectionString(connectionStringName)))
@@ -110,11 +119,12 @@ namespace Galileo.DataBaseTier
                     string query = @"
                 INSERT INTO GA_Files (
                     EmpresaId, ModuloId, TypeId, Llave_01, Llave_02, Llave_03, FileType, FileName, FileContent, Vencimiento, 
-                    FechaEmision, RegistroFecha, RegistroUsuario
+                    FechaEmision, RegistroFecha, RegistroUsuario, Notas
                 ) VALUES (
                     @EmpresaId, @ModuloId, @TypeId, @Llave_01, @Llave_02, @Llave_03, @FileType, @FileName, @FileContent, @Vencimiento, 
-                    @FechaEmision, @RegistroFecha, @RegistroUsuario
-                )";
+                    @FechaEmision, @RegistroFecha, @RegistroUsuario, @Notas
+                );
+                SELECT CAST(SCOPE_IDENTITY() AS bigint);";
 
                     using (var command = new SqlCommand(query, connection))
                     {
@@ -132,14 +142,17 @@ namespace Galileo.DataBaseTier
                         command.Parameters.AddWithValue("@FechaEmision", DateTime.Parse(data.fechaemision, System.Globalization.CultureInfo.InvariantCulture));
                         command.Parameters.AddWithValue("@RegistroFecha", DateTime.Parse(data.registrofecha, System.Globalization.CultureInfo.InvariantCulture));
                         command.Parameters.AddWithValue("@RegistroUsuario", data.registrousuario);
+                        command.Parameters.AddWithValue("@Notas", data.notas);
 
                         connection.Open();
-                        command.ExecuteNonQuery(); // Usa ExecuteNonQuery para comandos INSERT
+                        var fileId = (long)command.ExecuteScalar();
+                        bitacoraRegistrada = RegistrarBitacora(connection, MovimientoRegistra,
+                            "Insercion de documento", fileId, data.registrousuario);
                     }
                 }
 
                 resp.Code = 0; // �xito
-                resp.Description = "Datos insertados correctamente.";
+                resp.Description = ConAvisoBitacora("Datos insertados correctamente.", bitacoraRegistrada);
             }
             catch (Exception ex)
             {
@@ -160,33 +173,11 @@ namespace Galileo.DataBaseTier
             List<DocumentosArchivoDto> resp = new List<DocumentosArchivoDto>();
             try
             {
-                filtros.llave1 = NormalizarTexto(filtros.llave1);
-                filtros.llave2 = NormalizarFiltroOpcional(filtros.llave2);
-                filtros.llave3 = NormalizarFiltroOpcional(filtros.llave3);
-
                 using (var connection = new SqlConnection(_config.GetConnectionString(connectionStringName)))
                 {
-                    // Build parameterized query
-                    string query = "SELECT * FROM GA_Files WHERE Llave_01 = @llave1";
-                    var parameters = new DynamicParameters();
-                    parameters.Add("@llave1", filtros.llave1, DbType.String);
-
-                    if (filtros.llave2 != null)
-                    {
-                        query += " AND Llave_02 = @llave2";
-                        parameters.Add("@llave2", filtros.llave2, DbType.String);
-                    }
-
-                    if (filtros.llave3 != null)
-                    {
-                        // Incluye la llave exacta y sus consecutivos de carga múltiple (llave3-2, llave3-3...)
-                        query += @" AND (ISNULL(Llave_03, '') = @llave3
-                                    OR ISNULL(Llave_03, '') LIKE @llave3Consecutivo ESCAPE '\')";
-                        parameters.Add("@llave3", filtros.llave3, DbType.String);
-                        parameters.Add("@llave3Consecutivo", EscaparLike(filtros.llave3) + "-[0-9]%", DbType.String);
-                    }
-
-                    resp = connection.Query<DocumentosArchivoDto>(query, parameters).ToList();
+                    var (condicion, parameters) = CondicionPorLlaves(filtros);
+                    resp = connection.Query<DocumentosArchivoDto>(
+                        "SELECT * FROM GA_Files WHERE " + condicion, parameters).ToList();
 
                 }
             }
@@ -195,6 +186,58 @@ namespace Galileo.DataBaseTier
                 _ = ex.Message;
             }
             return resp;
+        }
+
+        /// <summary>
+        /// Obtiene los documentos respaldados (GA_Files_Backup) de la empresa por llave 01, sin filtrar por las llaves 02 y 03.
+        /// </summary>
+        public ErrorDto<List<DocumentosArchivoDto>> Documentos_Backup_Obtener(int CodEmpresa, GaDocumento filtros)
+        {
+            var resp = new ErrorDto<List<DocumentosArchivoDto>> { Code = 0 };
+            try
+            {
+                using var connection = new SqlConnection(_config.GetConnectionString(connectionStringName));
+                resp.Result = connection.Query<DocumentosArchivoDto>(
+                    "SELECT * FROM GA_Files_Backup WHERE EmpresaId = @empresa AND Llave_01 = @llave1",
+                    new { empresa = CodEmpresa, llave1 = NormalizarTexto(filtros.llave1) }).ToList();
+            }
+            catch (Exception ex)
+            {
+                resp.Code = -1;
+                resp.Description = ex.Message;
+                resp.Result = null;
+            }
+            return resp;
+        }
+
+        /// <summary>
+        /// Condición parametrizada por llaves; solo concatena texto fijo.
+        /// </summary>
+        private static (string Condicion, DynamicParameters Parametros) CondicionPorLlaves(GaDocumento filtros)
+        {
+            var llave2 = NormalizarFiltroOpcional(filtros.llave2);
+            var llave3 = NormalizarFiltroOpcional(filtros.llave3);
+
+            var condicion = "Llave_01 = @llave1";
+            var parameters = new DynamicParameters();
+            parameters.Add("@llave1", NormalizarTexto(filtros.llave1), DbType.String);
+
+            if (llave2 != null)
+            {
+                condicion += " AND Llave_02 = @llave2";
+                parameters.Add("@llave2", llave2, DbType.String);
+            }
+
+            if (llave3 != null)
+            {
+                // Incluye la llave exacta y sus consecutivos de carga múltiple (llave3-2, llave3-3...)
+                condicion += @" AND (ISNULL(Llave_03, '') = @llave3
+                                OR ISNULL(Llave_03, '') LIKE @llave3Consecutivo ESCAPE '\')";
+                parameters.Add("@llave3", llave3, DbType.String);
+                parameters.Add("@llave3Consecutivo", EscaparLike(llave3) + "-[0-9]%", DbType.String);
+            }
+
+            return (condicion, parameters);
         }
 
         private static void NormalizarDocumento(DocumentosArchivoDto data)
@@ -208,6 +251,7 @@ namespace Galileo.DataBaseTier
             data.filename = NormalizarTexto(data.filename);
             data.filetype = NormalizarTexto(data.filetype);
             data.registrousuario = NormalizarTexto(data.registrousuario);
+            data.notas = NormalizarTexto(data.notas);
         }
 
         private static string NormalizarTexto(string? valor)
@@ -263,11 +307,14 @@ namespace Galileo.DataBaseTier
                     },
                     commandType: CommandType.StoredProcedure);
 
+                var bitacoraRegistrada = codigo != 0 || RegistrarBitacora(connection, MovimientoElimina,
+                    "Elimina Documento", request.fileid, request.usuario.Trim());
+
                 return new ErrorDto
                 {
                     Code = codigo,
                     Description = codigo == 0
-                        ? "Documento eliminado correctamente."
+                        ? ConAvisoBitacora("Documento eliminado correctamente.", bitacoraRegistrada)
                         : "El documento ya no existe o no coincide con la empresa, tipo o referencias seleccionadas. Actualice la lista."
                 };
             }

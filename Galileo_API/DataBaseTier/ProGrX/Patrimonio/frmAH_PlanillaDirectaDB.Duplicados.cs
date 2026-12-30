@@ -9,11 +9,84 @@ namespace Galileo_API.DataBaseTier.ProGrX.Patrimonio
 {
     /// <summary>
     /// Control de duplicidad de la planilla directa: compara cédula y monto de la carga
-    /// contra lo ya aplicado, sin depender del número de comprobante.
+    /// contra lo ya aplicado, sin depender del número de comprobante. Lo ya aplicado está en
+    /// ahorro_detallado y, para los casos enviados a fondos, en fnd_contratos_detalle.
     /// </summary>
     public partial class FrmAhPlanillaDirectaDB
     {
         private const int EsperaDuplicadosSegundos = 600;
+
+        private const string SqlCargaUsuario = @"
+    from SYS_CARGA_MASIVA_LOAD
+    where TIPO = 'P'
+      and PROCESO_ID = @ProcesoId
+      and USUARIO = @Usuario
+      and REF_03 = @Documento";
+
+        private const string SqlMovimientos = @"
+    select NCON as documento, CEDULA as cedula, MONTO as monto
+    from ahorro_detallado
+    where TCON = 'PLA'
+    union all
+    select f.Ncon, c.CEDULA, f.Monto
+    from fnd_contratos_detalle f
+    inner join FND_Contratos c on c.COD_OPERADORA = f.Cod_operadora
+        and c.COD_PLAN = f.Cod_plan
+        and c.COD_CONTRATO = f.Cod_Contrato
+    where f.Tcon = 'PLA'";
+
+        private const string SqlPlanillaDirectaVigente = @"
+    from SIF_TRANSACCIONES t
+    where t.TIPO_DOCUMENTO = 'PLA'
+      and left(t.COD_TRANSACCION, 3) = 'PD_'
+      and right(rtrim(t.COD_TRANSACCION), 4) = @Sufijo
+      and t.Referencia_01 = @Institucion
+      and t.ANULACION_FECHA is null
+      and isnull(t.ESTADO, '') <> 'A'";
+
+        /* Deja fuera de la carga las cédulas repetidas y lo ya aplicado en el mismo período,
+           y lo registra en las inconsistencias del comprobante. Devuelve cuántas filas omitió. */
+        private const string SqlOmitirRepetidos = @"
+set nocount on;
+declare @omitir table (linea varchar(20) primary key, motivo varchar(100));
+
+insert into @omitir (linea, motivo)
+select x.LLAVE_02, 'Omitido: cédula repetida en la carga'
+from (
+    select LLAVE_02,
+        row_number() over (partition by LLAVE_01 order by try_cast(LLAVE_02 as int)) as veces" + SqlCargaUsuario + @"
+) x
+where x.veces > 1;
+
+;with movimientos as (" + SqlMovimientos + @"
+),
+detalle as (
+    select m.documento, m.cedula, sum(m.monto) as monto
+    from movimientos m
+    where m.documento in (select t.COD_TRANSACCION" + SqlPlanillaDirectaVigente + @"
+          and t.Referencia_02 = @Periodo)
+    group by m.documento, m.cedula
+)
+insert into @omitir (linea, motivo)
+select c.LLAVE_02, left('Omitido: ya aplicado en ' + min(rtrim(d.documento)), 100)
+from (
+    select LLAVE_01, LLAVE_02, MONTO_01" + SqlCargaUsuario + @"
+) c
+inner join detalle d on d.cedula = c.LLAVE_01 and d.monto = c.MONTO_01
+where c.LLAVE_02 not in (select linea from @omitir)
+group by c.LLAVE_02;
+
+insert into PAT_PLANILLA_INCO (DOCUMENTO, CEDULA, NOMBRE, MONTO, DETALLE, APLICA)
+select @Documento, c.LLAVE_01, c.REF_01, c.MONTO_01, o.motivo, 0
+from (
+    select LLAVE_01, LLAVE_02, REF_01, MONTO_01" + SqlCargaUsuario + @"
+) c
+inner join @omitir o on o.linea = c.LLAVE_02;
+
+delete" + SqlCargaUsuario + @"
+      and LLAVE_02 in (select linea from @omitir);
+
+select count(*) from @omitir;";
 
         private const string SqlCoincidencias = @"
 ;with carga as (
@@ -25,12 +98,13 @@ namespace Galileo_API.DataBaseTier.ProGrX.Patrimonio
       and REF_03 = @Documento
     group by LLAVE_01
 ),
+movimientos as (" + SqlMovimientos + @"
+),
 detalle as (
-    select NCON as documento, CEDULA as cedula, sum(MONTO) as monto
-    from ahorro_detallado
-    where TCON = 'PLA'
-      and NCON in @Documentos
-    group by NCON, CEDULA
+    select documento, cedula, sum(monto) as monto
+    from movimientos
+    where documento in @Documentos
+    group by documento, cedula
 )
 select rtrim(c.cedula) as cedula, rtrim(d.documento) as documento
 from carga c
@@ -63,21 +137,16 @@ aplicadas as (
         t.COD_TRANSACCION as documento,
         t.Referencia_02 as periodo,
         t.REGISTRO_FECHA as fecha,
-        cast(case when t.monto = (select sum(monto) from carga) then 1 else 0 end as bit) as mismo_monto
-    from SIF_TRANSACCIONES t
-    where t.TIPO_DOCUMENTO = 'PLA'
-      and left(t.COD_TRANSACCION, 3) = 'PD_'
-      and right(rtrim(t.COD_TRANSACCION), 4) = @Sufijo
-      and t.Referencia_01 = @Institucion
-      and t.ANULACION_FECHA is null
-      and isnull(t.ESTADO, '') <> 'A'
+        cast(case when t.monto = (select sum(monto) from carga) then 1 else 0 end as bit) as mismo_monto" + SqlPlanillaDirectaVigente + @"
       and (t.Referencia_02 = @Periodo or t.monto = (select sum(monto) from carga))
 ),
+movimientos as (" + SqlMovimientos + @"
+),
 detalle as (
-    select a.documento, d.CEDULA as cedula, sum(d.MONTO) as monto
+    select a.documento, m.cedula, sum(m.monto) as monto
     from aplicadas a
-    inner join ahorro_detallado d on d.TCON = 'PLA' and d.NCON = a.documento
-    group by a.documento, d.CEDULA
+    inner join movimientos m on m.documento = a.documento
+    group by a.documento, m.cedula
 )
 select
     rtrim(a.documento) as documento,
@@ -202,17 +271,17 @@ select @resultado;";
                 .Where(x => x.mismoPeriodo || x.identica)
                 .ToList();
 
-            var bloqueado = repetidas.Exists(x => x.mismoPeriodo && x.identica);
-            var requiereConfirmacion = !bloqueado && repetidas.Exists(x => x.mismoPeriodo);
+            var bloqueado = repetidas.Exists(x => x.mismoPeriodo && x.planilla.coincidentes > 0);
+            var requiereConfirmacion = !bloqueado && repetidas.Count > 0;
             var informadas = repetidas
-                .Where(x => !bloqueado || (x.mismoPeriodo && x.identica))
+                .Where(x => !bloqueado || (x.mismoPeriodo && x.planilla.coincidentes > 0))
                 .ToList();
 
             return new FrmAhPlanillaDirectaDuplicadosDto
             {
                 bloqueado = bloqueado,
                 requiere_confirmacion = requiereConfirmacion,
-                mensaje = Ah_PlanillaDirecta_Mensaje(bloqueado, requiereConfirmacion, informadas.Count),
+                mensaje = Ah_PlanillaDirecta_Mensaje(bloqueado, requiereConfirmacion, informadas.Exists(x => x.mismoPeriodo)),
                 documentos = informadas.Select(x => x.planilla.documento).ToList()
             };
         }
@@ -225,37 +294,52 @@ select @resultado;";
         }
 
         /// <summary>Resumen para el usuario; las planillas coincidentes se detallan en el Excel.</summary>
-        private static string Ah_PlanillaDirecta_Mensaje(bool bloqueado, bool requiereConfirmacion, int coincidencias)
+        private static string Ah_PlanillaDirecta_Mensaje(bool bloqueado, bool requiereConfirmacion, bool mismoPeriodo)
         {
             if (bloqueado)
             {
-                return "Esta información ya fue aplicada para la misma institución, período y tipo de aporte. No se puede aplicar de nuevo.";
+                return "La carga incluye información ya aplicada para la misma institución, período y tipo de aporte. Vuelva a cargar los archivos para omitirla.";
             }
 
-            if (requiereConfirmacion)
+            if (!requiereConfirmacion)
             {
-                return "Ya existen planillas aplicadas para la misma institución, período y tipo de aporte.";
+                return string.Empty;
             }
 
-            return coincidencias > 0
-                ? "Esta información ya fue aplicada en otro período. Verifique que sea el archivo correcto."
-                : string.Empty;
+            return mismoPeriodo
+                ? "Ya existen planillas aplicadas para la misma institución, período y tipo de aporte."
+                : "Esta información ya fue aplicada en otro período. Verifique que sea el archivo correcto.";
         }
 
         private static object Ah_PlanillaDirecta_ParametrosDuplicados(
             FrmAhPlanillaDirectaProcesarRequest request)
         {
-            var tipo = Ah_PlanillaDirecta_NormalizarTipoAporteProceso(request.tipo_aporte);
-            var periodo = request.proceso.ToString(CultureInfo.InvariantCulture);
+            return Ah_PlanillaDirecta_ParametrosDuplicados(
+                request.cod_institucion,
+                request.proceso,
+                request.tipo_aporte,
+                request.num_doc,
+                request.registro_usuario);
+        }
+
+        private static object Ah_PlanillaDirecta_ParametrosDuplicados(
+            int codInstitucion,
+            int proceso,
+            string tipoAporte,
+            string numDoc,
+            string usuario)
+        {
+            var tipo = Ah_PlanillaDirecta_NormalizarTipoAporteProceso(tipoAporte);
+            var periodo = proceso.ToString(CultureInfo.InvariantCulture);
 
             return new
             {
-                Institucion = request.cod_institucion.ToString(CultureInfo.InvariantCulture),
+                Institucion = codInstitucion.ToString(CultureInfo.InvariantCulture),
                 Periodo = periodo,
                 ProcesoId = $"{tipo}.{periodo}",
-                Sufijo = "_" + Ah_PlanillaDirecta_NormalizarTipoAporteComprobante(request.tipo_aporte),
-                Documento = request.num_doc.Trim(),
-                Usuario = request.registro_usuario.Trim()
+                Sufijo = "_" + Ah_PlanillaDirecta_NormalizarTipoAporteComprobante(tipoAporte),
+                Documento = numDoc.Trim(),
+                Usuario = usuario.Trim()
             };
         }
     }

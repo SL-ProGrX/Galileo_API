@@ -160,18 +160,15 @@ namespace Galileo_API.Services.ProGrX_Procesos
                 return;
             }
 
-            // El proceso de Genera Deducciones es un SP que se ejecuta completo
-            // No se puede dividir en lotes, pero podemos reportar progreso
-            _procesoDb.Proceso_Avance_Actualizar(
-                trabajo.CodEmpresa, trabajo.ProcesoId,
-                total: 1, procesadas: 0, exitosas: 0, errores: 0,
-                mensaje: "Ejecutando SP de generación de deducciones...");
+            var publicarAvance = CrearPublicadorAvance(trabajo);
 
-            await Task.Delay(100, ct); // Permitir que el polling capture el estado
+            publicarAvance(0, 0, 0, 0, "Iniciando generación de deducciones...");
+
+            await Task.Yield();
+            ct.ThrowIfCancellationRequested();
 
             try
             {
-                // Ejecutar el SP principal
                 var request = new CcProcesoMensualGeneraDeduccionesRequest
                 {
                     CodInstitucion = proceso.CodInstitucion,
@@ -185,7 +182,10 @@ namespace Galileo_API.Services.ProGrX_Procesos
                 };
 
                 var resultado = _envioDb.CcProcesoMensual_GeneraDeducciones_Ejecutar(
-                    trabajo.CodEmpresa, request);
+                    trabajo.CodEmpresa,
+                    request,
+                    (total, procesadas, mensaje) =>
+                        publicarAvance(total, procesadas, procesadas, 0, mensaje));
 
                 if (!resultado.Result)
                 {
@@ -194,11 +194,6 @@ namespace Galileo_API.Services.ProGrX_Procesos
                         resultado.Description ?? "Error al generar deducciones.");
                     return;
                 }
-
-                _procesoDb.Proceso_Avance_Actualizar(
-                    trabajo.CodEmpresa, trabajo.ProcesoId,
-                    total: 1, procesadas: 1, exitosas: 1, errores: 0,
-                    mensaje: "Deducciones generadas correctamente.");
 
                 _procesoDb.Proceso_Finalizar(
                     trabajo.CodEmpresa, trabajo.ProcesoId,
@@ -436,6 +431,14 @@ namespace Galileo_API.Services.ProGrX_Procesos
                 if (historialLogs.Count > maximoLogsVisibles)
                 {
                     historialLogs.RemoveRange(0, historialLogs.Count - maximoLogsVisibles);
+                }
+
+                // El parámetro @Mensaje del SP trunca el final, donde está el paso actual
+                const int maximoCaracteresMensaje = 500;
+                while (historialLogs.Count > 1
+                    && string.Join(Environment.NewLine, historialLogs).Length > maximoCaracteresMensaje)
+                {
+                    historialLogs.RemoveAt(0);
                 }
 
                 _procesoDb.Proceso_Avance_Actualizar(
