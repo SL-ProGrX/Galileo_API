@@ -17,6 +17,7 @@ internal sealed record RhCatalogoMensajes(
 
 internal sealed class RhCatalogoOperaciones(IConfiguration config)
 {
+    private const int ModuloRRHH = 23;
     private readonly PortalDB _portalDb = new(config);
     private readonly MSecurityMainDb _bitacora = new(config);
 
@@ -63,7 +64,7 @@ internal sealed class RhCatalogoOperaciones(IConfiguration config)
         {
             EmpresaId = empresa,
             Usuario = usuario,
-            Modulo = 23,
+            Modulo = ModuloRRHH,
             Movimiento = movimiento,
             DetalleMovimiento = detalle
         });
