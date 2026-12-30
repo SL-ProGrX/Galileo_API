@@ -170,11 +170,9 @@ namespace Galileo.DataBaseTier
             }
 
             bool tieneDuplicados = request.detalle
-                .GroupBy(item => new
-                {
-                    producto = item.cod_producto.Trim().ToUpperInvariant(),
-                    ubicacion = item.ubicacion.Trim().ToUpperInvariant()
-                })
+                .GroupBy(
+                    item => item.cod_producto.Trim(),
+                    StringComparer.OrdinalIgnoreCase)
                 .Any(grupo => grupo.Count() > 1);
 
             return tieneDuplicados ? MensajeProductoDuplicado : string.Empty;

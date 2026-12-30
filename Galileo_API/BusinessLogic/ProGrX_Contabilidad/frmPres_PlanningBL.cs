@@ -34,6 +34,11 @@ namespace Galileo.BusinessLogic
             return _db.PresAjustes_Guardar(CodCliente, request);
         }
 
+        public ErrorDto<List<PresMovimientoAjuste>> PresMovimientosAjuste_Obtener(int CodEmpresa, int codContab, string codModelo)
+        {
+            return _db.PresMovimientosAjuste_Obtener(CodEmpresa, codContab, codModelo);
+        }
+
         public ErrorDto<CntxCierres> Pres_Cierre_Obtener(int CodEmpresa, string codModelo, int codContab, string usuario)
         {
             return _db.Pres_Cierre_Obtener(CodEmpresa, codModelo, codContab, usuario);

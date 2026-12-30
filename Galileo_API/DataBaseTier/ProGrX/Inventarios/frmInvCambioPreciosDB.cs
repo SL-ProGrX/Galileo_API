@@ -9,6 +9,10 @@ namespace Galileo.DataBaseTier
     public class FrmInvCambioPreciosDB
     {
         private const int CodigoValidacion = -2;
+
+        // spInv_ListaPrecios_Consulta: DETALLE = 0 si el producto no existe o está inactivo.
+        private const string DetalleProductoNoDisponible = "0";
+
         private const int MaximoRegistros = 10000;
         private const decimal IncrementoUtilidad = 0.001m;
 
@@ -583,7 +587,7 @@ namespace Galileo.DataBaseTier
                     .Where(registro =>
                         !string.Equals(
                             registro.detalle,
-                            "-1",
+                            DetalleProductoNoDisponible,
                             StringComparison.OrdinalIgnoreCase))
                     .ToList();
 

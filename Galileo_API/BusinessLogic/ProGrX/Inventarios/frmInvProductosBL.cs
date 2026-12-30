@@ -69,6 +69,21 @@ namespace Galileo.BusinessLogic
             return _db.Producto_Insertar(CodEmpresa, request);
         }
 
+        public ErrorDto<ProductoCargaCatalogosDto> Producto_Carga_Catalogos_Obtener(int CodEmpresa)
+        {
+            return _db.Producto_Carga_Catalogos_Obtener(CodEmpresa);
+        }
+
+        public ErrorDto<List<ProductoCargaResultadoDto>> Producto_Carga_Validar(int CodEmpresa, ProductoCargaRequest request)
+        {
+            return _db.Producto_Carga_Validar(CodEmpresa, request);
+        }
+
+        public ErrorDto<List<ProductoCargaResultadoDto>> Producto_Carga_Procesar(int CodEmpresa, ProductoCargaRequest request)
+        {
+            return _db.Producto_Carga_Procesar(CodEmpresa, request);
+        }
+
         public ErrorDto PrecioProducto_AgregarActualizar(int CodEmpresa, PrecioProducto request)
         {
             return _db.PrecioProducto_AgregarActualizar(CodEmpresa, request);

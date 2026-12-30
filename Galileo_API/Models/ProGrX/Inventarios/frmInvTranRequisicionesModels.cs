@@ -20,6 +20,7 @@ namespace Galileo.Models.INV
         public string recibe_user { get; set; } = string.Empty;
         public string responsable_activo { get; set; } = string.Empty;
         public bool? puede_editar { get; set; }
+        public bool? puede_despachar { get; set; }
         public string? unidad_negocio_nombre { get; set; }
         public string? centro_costo_nombre { get; set; }
         public string? uen_codigo { get; set; }
@@ -48,6 +49,12 @@ namespace Galileo.Models.INV
         public string numero_placa { get; set; } = string.Empty;
         public int? id_control { get; set; }
         public decimal solicitado { get; set; } = 0m;
+    }
+
+    public class InvReqDespachoLinea
+    {
+        public int linea { get; set; } = 0;
+        public decimal despachar { get; set; } = 0m;
     }
 
     public class InvReqAutorizacionData

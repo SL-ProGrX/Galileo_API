@@ -403,8 +403,7 @@ namespace Galileo.DataBaseTier
                     SELECT COUNT(1)
                     FROM pv_invTF_Detalle
                     WHERE consecutivo = @Consecutivo
-                      AND cod_producto = @CodProducto
-                      AND ISNULL(ubicacion, '') = @Ubicacion;
+                      AND cod_producto = @CodProducto;
                     """;
 
                 int existe =
@@ -415,9 +414,7 @@ namespace Galileo.DataBaseTier
                             Consecutivo =
                                 linea.consecutivo,
                             CodProducto =
-                                linea.cod_producto,
-                            Ubicacion =
-                                linea.ubicacion
+                                linea.cod_producto
                         },
                         transaction);
 

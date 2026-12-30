@@ -49,6 +49,13 @@ namespace Galileo.Controllers
         }
 
         [Authorize]
+        [HttpGet("PresMovimientosAjuste_Obtener")]
+        public ErrorDto<List<PresMovimientoAjuste>> PresMovimientosAjuste_Obtener(int CodEmpresa, int codContab, string codModelo)
+        {
+            return BL_frmPres_Planning.PresMovimientosAjuste_Obtener(CodEmpresa, codContab, codModelo);
+        }
+
+        [Authorize]
         [HttpGet("Pres_Cierre_Obtener")]
         public ErrorDto<CntxCierres> Pres_Cierre_Obtener(int CodEmpresa, string codModelo, int codContab, string usuario)
         {

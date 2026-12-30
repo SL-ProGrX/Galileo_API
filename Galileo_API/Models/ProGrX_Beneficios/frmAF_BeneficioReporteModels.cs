@@ -31,6 +31,17 @@ namespace Galileo.Models.AF
         public string? estado { get; set; }
     }
 
+    /// <summary>Filtros del Excel del cubo de desembolsos. Las fechas llegan como yyyy-MM-dd; vacías = todas.</summary>
+    public class AfiBeneCuboFiltros
+    {
+        [System.Text.Json.Serialization.JsonRequired]
+        public int codCliente { get; set; }
+        public string? cod_beneficio { get; set; }
+        public string? cedula { get; set; }
+        public string? fechaInicio { get; set; }
+        public string? fechaFin { get; set; }
+    }
+
     public class AfiBeneDesastreReporteData
     {
         public int id_beneficio { get; set; }

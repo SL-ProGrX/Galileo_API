@@ -79,6 +79,30 @@ namespace Galileo.BusinessLogic
                 usuario);
         }
 
+        public ErrorDto InvTranRequisicion_Despacho_Guardar(
+            int CodEmpresa,
+            int CodRequisicion,
+            List<InvReqDespachoLinea>? lineas,
+            string usuario)
+        {
+            return _db.InvTranRequisicion_Despacho_Guardar(
+                CodEmpresa,
+                CodRequisicion,
+                lineas,
+                usuario);
+        }
+
+        public ErrorDto InvTranRequisicion_Procesar(
+            int CodEmpresa,
+            int CodRequisicion,
+            string usuario)
+        {
+            return _db.InvTranRequisicion_Procesar(
+                CodEmpresa,
+                CodRequisicion,
+                usuario);
+        }
+
         public ErrorDto InvTranRequesicion_Eliminar(
             int CodEmpresa,
             int CodRequisicion)

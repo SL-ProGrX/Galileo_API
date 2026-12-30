@@ -22,5 +22,22 @@ namespace Galileo.BusinessLogic.ProGrX.Clientes
         {
             return _Db.AF_LiqReportes_Obtener(CodEmpresa, liquidacion);
         }
+
+        public ErrorDto<List<DropDownListaGenericaModel>> AF_LiqReportes_Causas_Obtener(int CodEmpresa)
+        {
+            return _Db.AF_LiqReportes_Causas_Obtener(CodEmpresa);
+        }
+
+        public ErrorDto<List<AfLiqVersusRenunciaCreditoData>> AF_LiqReportes_VersusRenunciaCreditos_Obtener(
+            int CodEmpresa, AfLiqVersusRenunciaFiltros filtros)
+        {
+            return _Db.AF_LiqReportes_VersusRenunciaCreditos_Obtener(CodEmpresa, filtros);
+        }
+
+        public ErrorDto<List<AfLiqVersusRenunciaFondoData>> AF_LiqReportes_VersusRenunciaFondos_Obtener(
+            int CodEmpresa, AfLiqVersusRenunciaFiltros filtros)
+        {
+            return _Db.AF_LiqReportes_VersusRenunciaFondos_Obtener(CodEmpresa, filtros);
+        }
     }
 }

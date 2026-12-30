@@ -423,8 +423,23 @@ namespace Galileo.DataBaseTier
                         AS descripcion,
                     RTRIM(ISNULL(P.tipo_producto, ''))
                         AS tipo,
-                    CAST(0 AS decimal(18, 4))
-                        AS existencia_logica,
+                    CAST(
+                        ISNULL(
+                            (
+                                SELECT SUM(
+                                    CASE M.tipo
+                                        WHEN 'E' THEN M.cantidad
+                                        WHEN 'S' THEN -M.cantidad
+                                        ELSE 0
+                                    END)
+                                FROM pv_inventario_mov M
+                                WHERE M.cod_producto = P.cod_producto
+                                  AND M.cod_bodega = @CodBodega
+                            ),
+                            0
+                        )
+                        AS decimal(18, 4)
+                    ) AS existencia_logica,
                     CAST(0 AS decimal(18, 4))
                         AS existencia_fisica,
                     CAST(0 AS decimal(18, 4))
@@ -453,7 +468,8 @@ namespace Galileo.DataBaseTier
                         new
                         {
                             Tipo = tipo,
-                            Codigo = request.codigo.Trim()
+                            Codigo = request.codigo.Trim(),
+                            CodBodega = request.cod_bodega.Trim()
                         });
 
             if (result.Code != 0)

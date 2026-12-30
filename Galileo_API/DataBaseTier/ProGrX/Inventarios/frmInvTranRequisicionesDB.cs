@@ -109,10 +109,10 @@ namespace Galileo.DataBaseTier
                 """
                 INSERT INTO pv_requi_detalle
                     (linea, cod_requisicion, cod_producto, cantidad, despacho,
-                     cod_bodega, costo)
+                     cod_bodega, costo, solicitado)
                 VALUES
                     (@Linea, @CodRequisicion, @CodProducto, @Cantidad, 0,
-                     @CodBodega, @Costo)
+                     @CodBodega, @Costo, 0)
                 """,
                 new
                 {
@@ -183,7 +183,15 @@ namespace Galileo.DataBaseTier
                              AND R.COD_UNIDAD = X.cod_unidad
                              AND R.ROL_LIDER = 1
                              AND NULLIF(RTRIM(X.cod_unidad), '') IS NOT NULL
-                       ) THEN 1 ELSE 0 END AS bit) AS puede_editar
+                       ) THEN 1 ELSE 0 END AS bit) AS puede_editar,
+                       CAST(CASE WHEN X.estado = 'N' AND EXISTS (
+                           SELECT 1
+                           FROM CORE_UENS_USUARIOS_ROLES R
+                           WHERE R.CORE_USUARIO = @Usuario
+                             AND R.COD_UNIDAD = X.cod_unidad
+                             AND R.ROL_ENCARGADO = 1
+                             AND NULLIF(RTRIM(X.cod_unidad), '') IS NOT NULL
+                       ) THEN 1 ELSE 0 END AS bit) AS puede_despachar
                 FROM pv_requisiciones X
                 INNER JOIN pv_entrada_salida C
                     ON X.cod_entsal = C.cod_entsal
@@ -241,6 +249,7 @@ namespace Galileo.DataBaseTier
                        P.costo_regular AS costo_registrado,
                        D.cantidad * ISNULL(D.costo, P.costo_regular) AS total,
                        ISNULL(D.despacho, 0) AS despacho,
+                       ISNULL(D.solicitado, 0) AS solicitado,
                        RTRIM(ISNULL(D.cod_bodega, '')) AS cod_bodega,
                        ISNULL(B.descripcion, '') AS bodega
                 FROM pv_requi_detalle D
