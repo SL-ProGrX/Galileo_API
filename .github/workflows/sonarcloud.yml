@@ -59,6 +59,11 @@ jobs:
       - name: Build
         run: dotnet build "${GITHUB_WORKSPACE}/Galileo_API.slnx" --no-incremental -c Release --no-restore
 
+      - name: End SonarCloud analysis
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: dotnet sonarscanner end /d:sonar.token="${SONAR_TOKEN}"
+
       # 🔹 (Opcional) Ejecutar pruebas con cobertura
       # - name: Test with coverage
       #   run: |
