@@ -8,6 +8,9 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
 {
     public partial class FrmPreaEstudiov2DB
     {
+        // Cada fila genera dos escrituras. El límite técnico admite diez años de historial mensual.
+        private const int MaximoFilasSalarios = 120;
+
         public ErrorDto<AnalisisSalariosDto> Prea_frmPreaEstudiov2_AnalisisSalarios(
             int codEmpresa, AnalisisSalariosRequest request)
         {
@@ -85,14 +88,15 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
         /// </summary>
         /// <param name="connection">Conexión abierta a la base de datos de la empresa.</param>
         /// <param name="codPreanalisis">Código del expediente que recibe los salarios.</param>
-        /// <param name="tablaSalarios">Filas salariales que se deben persistir.</param>
+        /// <param name="filas">Filas salariales que se deben persistir.</param>
         private static void Prea_frmPreaEstudiov2_TablaSalarios_Reemplazar(
             IDbConnection connection,
             string codPreanalisis,
-            IEnumerable<FrmPreaEstudiov2SalarioDetalleDto> tablaSalarios)
+            List<FrmPreaEstudiov2SalarioDetalleDto>? filas)
         {
-            var filas = tablaSalarios?.ToList()
-                ?? throw new PreaSalariosValidacionException("Debe enviar la tabla de salarios.");
+            if (filas is null)
+                throw new PreaSalariosValidacionException("Debe enviar la tabla de salarios.");
+
             var automatico = ParametrosGlobales.Leer(connection).AnalisisAutomatico;
             ValidarFilasSalarios(filas, automatico);
 
@@ -115,14 +119,15 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             {
                 var procedimiento = sistema ? "dbo.spCrdPreaGeneraSalariosSistema"
                                            : "dbo.spCrdPreaGeneraSalariosConsultaLinea";
-                for (var indice = 0; indice < filas.Count; indice++)
+                var orden = 0;
+                foreach (var fila in filas)
                 {
-                    var fila = filas[indice];
+                    orden++;
                     var valores = new TablaSalariosParametros
                     {
                         CodPreanalisis = codPreanalisis,
                         Fila = fila,
-                        Orden = indice + 1,
+                        Orden = orden,
                         Salario = sistema ? fila.salario_s : fila.salario_rh
                     };
                     connection.Execute(procedimiento, Prea_frmPreaEstudiov2_TablaSalarios_Parametros(valores, automatico),
@@ -138,16 +143,19 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
         {
             if (automatico && filas.Count > 12)
                 throw new PreaSalariosValidacionException("La tabla de análisis admite hasta 12 meses.");
+            if (filas.Count > MaximoFilasSalarios)
+                throw new PreaSalariosValidacionException($"La tabla de salarios admite hasta {MaximoFilasSalarios} filas.");
 
-            for (var indice = 0; indice < filas.Count; indice++)
+            var numeroFila = 0;
+            foreach (var fila in filas)
             {
-                var fila = filas[indice];
+                numeroFila++;
                 if (fila is null || !fila.fecha.HasValue || fila.fecha.Value.Year < 1753)
-                    throw new PreaSalariosValidacionException($"Debe indicar una fecha válida del salario en la fila {indice + 1}.");
+                    throw new PreaSalariosValidacionException($"Debe indicar una fecha válida del salario en la fila {numeroFila}.");
                 if (automatico && (fila.monto_aguinaldo_escolar < 0 || fila.monto_aguinaldo_escolar > fila.ca))
-                    throw new PreaSalariosValidacionException($"Revise el aguinaldo o salario escolar en la fila {indice + 1}.");
+                    throw new PreaSalariosValidacionException($"Revise el aguinaldo o salario escolar en la fila {numeroFila}.");
                 if (fila.mes < 0)
-                    throw new PreaSalariosValidacionException($"El mes de la fila {indice + 1} no puede ser negativo.");
+                    throw new PreaSalariosValidacionException($"El mes de la fila {numeroFila} no puede ser negativo.");
             }
         }
 
