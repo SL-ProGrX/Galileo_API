@@ -22,6 +22,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
         /// </summary>
         private sealed class ParametrosGlobales
         {
+            private const string ColumnaValor = "VALOR";
+
             /// <summary>Codigos que consume la carga del expediente.</summary>
             private const string Sql = @"
                 SELECT COD_PARAMETRO, DESCRIPCION, VALOR
@@ -68,13 +70,13 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             }
 
             public bool AnalisisAutomatico => _porCodigo.TryGetValue("86", out var fila) &&
-                string.Equals(GetString(fila, "VALOR").Trim(), "S", StringComparison.OrdinalIgnoreCase);
+                string.Equals(GetString(fila, ColumnaValor).Trim(), "S", StringComparison.OrdinalIgnoreCase);
 
             public decimal Decimal(string codParametro)
-                => _porCodigo.TryGetValue(codParametro, out var fila) ? GetDecimal(fila, "VALOR") : 0m;
+                => _porCodigo.TryGetValue(codParametro, out var fila) ? GetDecimal(fila, ColumnaValor) : 0m;
 
             public int Entero(string codParametro)
-                => _porCodigo.TryGetValue(codParametro, out var fila) ? GetInt(fila, "VALOR") : 0;
+                => _porCodigo.TryGetValue(codParametro, out var fila) ? GetInt(fila, ColumnaValor) : 0;
 
             /// <summary>
             /// VB6: cboS_ComponenteAdicional se llena con
@@ -96,7 +98,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     lista.Add(new FrmPreaEstudiov2DropdownDto
                     {
                         item = codigo,
-                        descripcion = GetString(fila, "DESCRIPCION").TrimEnd() + " [ " + GetString(fila, "VALOR") + " % ]",
+                        descripcion = GetString(fila, "DESCRIPCION").TrimEnd() + " [ " + GetString(fila, ColumnaValor) + " % ]",
                     });
                 }
 

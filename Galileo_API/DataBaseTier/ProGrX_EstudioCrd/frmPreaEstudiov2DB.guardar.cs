@@ -389,7 +389,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             var parameters = new DynamicParameters();
             parameters.Add("@COD_PREANALISIS", codPreanalisis, DbType.String);
             parameters.Add("@TIPO_PREANALISIS", string.IsNullOrEmpty(request.tipo_preanalisis) ? "E" : request.tipo_preanalisis.Trim(), DbType.String);
-            parameters.Add("@COD_PREANALISIS_REF", string.IsNullOrWhiteSpace(request.cod_preanalisis_ref) ? null : request.cod_preanalisis_ref.Trim(), DbType.String);
+            parameters.Add("@COD_PREANALISIS_REF", TextoOpcional(request.cod_preanalisis_ref), DbType.String);
             parameters.Add("@USUARIO", usuario, DbType.String);
             parameters.Add("@CEDULA", request.cedula?.Trim() ?? string.Empty, DbType.String);
             parameters.Add("@NOMBRE", request.nombre?.Trim() ?? string.Empty, DbType.String);
@@ -400,7 +400,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             parameters.Add("@GARANTIA", request.garantia?.Trim() ?? string.Empty, DbType.String);
             // Fase 3: @COD_GARANTIA = clsMensajes.COD_GARANTIA (columna COD_GARANTIA), NO el mismo
             // valor que @GARANTIA (cboGarantia.ItemData) — confirmado leyendo sbEstudio_Guarda_Modifica.
-            parameters.Add("@COD_GARANTIA", string.IsNullOrWhiteSpace(request.cod_garantia_clasificacion) ? null : request.cod_garantia_clasificacion.Trim(), DbType.String);
+            parameters.Add("@COD_GARANTIA", TextoOpcional(request.cod_garantia_clasificacion), DbType.String);
             parameters.Add("@APL_POLIZA_VIDA", BoolToInt(request.poliza_vida), DbType.Int32);
             parameters.Add("@APL_POLIZA_INCENDIO", BoolToInt(request.poliza_incendio), DbType.Int32);
             parameters.Add("@APL_PRIMER_CUOTA", BoolToInt(request.primera_cuota), DbType.Int32);
@@ -422,7 +422,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             parameters.Add("@DEVENGADO_MES", decimal.Round(request.salario_mensual, 2), DbType.Decimal, precision: 18, scale: 2);
             parameters.Add("@MONTO_CONSTRUCCION", request.monto_construccion, DbType.Decimal);
             parameters.Add("@TIPO_SALARIO", request.tipo_salario?.Trim() ?? string.Empty, DbType.String);
-            parameters.Add("@NUM_OPORT_CRM", string.IsNullOrWhiteSpace(request.no_op_crm) ? null : request.no_op_crm.Trim(), DbType.String);
+            var oportunidadCrm = TextoOpcional(request.no_op_crm);
+            parameters.Add("@NUM_OPORT_CRM", oportunidadCrm, DbType.String);
             parameters.Add("@CUMPLIMIENTO_NOTAS", notasCumplimiento, DbType.String);
 
             // ---- Fase 2: parámetros con fuente ya confirmada en Angular (ver diccionario) ----
@@ -448,7 +449,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             parameters.Add("@COD_MORA", request.cod_mora ?? string.Empty, DbType.String);
             parameters.Add("@COD_CAPACIDAD", request.cod_capacidad ?? string.Empty, DbType.String);
             parameters.Add("@SALARIO_REAL", request.salario_real, DbType.Decimal);
-            parameters.Add("@GARANTIA_FND", string.IsNullOrWhiteSpace(request.garantia_fondo) ? null : request.garantia_fondo.Trim(), DbType.String);
+            parameters.Add("@GARANTIA_FND", TextoOpcional(request.garantia_fondo), DbType.String);
             parameters.Add("@EDAD_PERSONA", CalcularEdad(request.fecha_nacimiento), DbType.Int32);
             parameters.Add("@PORC_LIQ_CON_FIANZA", request.liquidez_con_fianzas_porc, DbType.Decimal);
             parameters.Add("@PORC_LIQ_SIN_FIANZA", request.liquidez_sin_fianzas_porc, DbType.Decimal);
@@ -488,7 +489,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             parameters.Add("@SALARIO_NORMATIVA", request.salario_normativa, DbType.Decimal);
             // CODPRM_COMPAD (#82) y NUM_OPORT_CRM (#96) usan la MISMA fuente en VB6 (txtCRM.Text,
             // líneas 12289 y 12295) — mismo patrón que CATEGORIA_PERSONA/COD_CATEGORIA_ASOCIADO.
-            parameters.Add("@CODPRM_COMPAD", string.IsNullOrWhiteSpace(request.no_op_crm) ? null : request.no_op_crm.Trim(), DbType.String);
+            parameters.Add("@CODPRM_COMPAD", oportunidadCrm, DbType.String);
             // VB6: @COD_CATEGORIA_ASOCIADO = txtClasificacion.Text (línea 12290).
             parameters.Add("@COD_CATEGORIA_ASOCIADO", request.clasificacion_crediticia?.Trim() ?? string.Empty, DbType.String);
 
@@ -733,6 +734,9 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
 
             return edad;
         }
+
+        private static string? TextoOpcional(string? valor)
+            => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
 
         private static int BoolToInt(bool valor) => valor ? 1 : 0;
 

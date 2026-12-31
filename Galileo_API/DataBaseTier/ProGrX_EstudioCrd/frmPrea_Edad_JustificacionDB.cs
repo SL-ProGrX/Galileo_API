@@ -63,7 +63,7 @@ WHERE COD_PREANALISIS = @cod_preanalisis;";
         /// <summary>
         /// Se conserva el contrato para clientes anteriores y la consulta del historial.
         /// </summary>
-        public ErrorDto<FrmPreaEdadJustificacionGuardarResponse> Prea_frmPreaEdadJustificacion_Guardar(
+        public static ErrorDto<FrmPreaEdadJustificacionGuardarResponse> Prea_frmPreaEdadJustificacion_Guardar(
             int codEmpresa,
             FrmPreaEdadJustificacionGuardarRequest request) =>
             DbHelper.CreateErrorResponse<FrmPreaEdadJustificacionGuardarResponse>(

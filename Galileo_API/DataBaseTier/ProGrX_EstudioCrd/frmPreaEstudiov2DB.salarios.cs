@@ -94,18 +94,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             var filas = tablaSalarios?.ToList()
                 ?? throw new PreaSalariosValidacionException("Debe enviar la tabla de salarios.");
             var automatico = ParametrosGlobales.Leer(connection).AnalisisAutomatico;
-            if (automatico && filas.Count > 12)
-                throw new PreaSalariosValidacionException("La tabla de análisis admite hasta 12 meses.");
-            for (var indice = 0; indice < filas.Count; indice++)
-            {
-                var fila = filas[indice];
-                if (fila is null || !fila.fecha.HasValue || fila.fecha.Value.Year < 1753)
-                    throw new PreaSalariosValidacionException($"Debe indicar una fecha válida del salario en la fila {indice + 1}.");
-                if (automatico && (fila.monto_aguinaldo_escolar < 0 || fila.monto_aguinaldo_escolar > fila.ca))
-                    throw new PreaSalariosValidacionException($"Revise el aguinaldo o salario escolar en la fila {indice + 1}.");
-                if (fila.mes < 0)
-                    throw new PreaSalariosValidacionException($"El mes de la fila {indice + 1} no puede ser negativo.");
-            }
+            ValidarFilasSalarios(filas, automatico);
+
             if (connection.State != ConnectionState.Open) connection.Open();
             using var transaction = connection.BeginTransaction();
             // Se bloquea el expediente para impedir dos reemplazos intercalados.
@@ -141,6 +131,24 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             }
             if (automatico) AnalisisSalariosDB.RegistrarEstadisticaRH(connection, transaction, codPreanalisis, filas);
             transaction.Commit();
+        }
+
+        private static void ValidarFilasSalarios(
+            IReadOnlyList<FrmPreaEstudiov2SalarioDetalleDto> filas, bool automatico)
+        {
+            if (automatico && filas.Count > 12)
+                throw new PreaSalariosValidacionException("La tabla de análisis admite hasta 12 meses.");
+
+            for (var indice = 0; indice < filas.Count; indice++)
+            {
+                var fila = filas[indice];
+                if (fila is null || !fila.fecha.HasValue || fila.fecha.Value.Year < 1753)
+                    throw new PreaSalariosValidacionException($"Debe indicar una fecha válida del salario en la fila {indice + 1}.");
+                if (automatico && (fila.monto_aguinaldo_escolar < 0 || fila.monto_aguinaldo_escolar > fila.ca))
+                    throw new PreaSalariosValidacionException($"Revise el aguinaldo o salario escolar en la fila {indice + 1}.");
+                if (fila.mes < 0)
+                    throw new PreaSalariosValidacionException($"El mes de la fila {indice + 1} no puede ser negativo.");
+            }
         }
 
         /// <summary>

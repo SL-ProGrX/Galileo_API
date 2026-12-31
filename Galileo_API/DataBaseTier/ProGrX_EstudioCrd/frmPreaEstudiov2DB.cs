@@ -127,21 +127,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     ? GetDecimal(row, "PTS_EXTRA_FRAP")
                     : GetDecimal(row, "PTS_EXTRA_FAP");
                 var credito = ConstruirCredito(row, datosPersona.FrecuenciaPago);
-                if (!string.IsNullOrWhiteSpace(credito.garantia_fondo))
-                {
-                    var contrato = row.ContainsKey("GARANTIA_FND_CONTRATO")
-                        ? GetInt(row, "GARANTIA_FND_CONTRATO")
-                        : connection.QueryFirstOrDefault<int?>(
-                            @"SELECT GARANTIA_FND_CONTRATO
-                              FROM dbo.CRD_PREA_PREANALISIS
-                              WHERE COD_PREANALISIS = @CodPreanalisis",
-                            new { CodPreanalisis = codPreanalisis }) ?? 0;
-
-                    if (contrato > 0)
-                    {
-                        credito.contrato = contrato.ToString();
-                    }
-                }
+                CargarContratoFondo(connection, codPreanalisis, row, credito);
                 var edadPlazo = CalcularEdadPlazo(
                     new EdadPlazoDatos(
                         GetDateTime(row, "fecha_nacimiento"),
@@ -303,6 +289,28 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             }
 
             return result;
+        }
+
+        private static void CargarContratoFondo(
+            IDbConnection connection,
+            string codPreanalisis,
+            IDictionary<string, object> row,
+            FrmPreaEstudiov2CreditoDto credito)
+        {
+            if (string.IsNullOrWhiteSpace(credito.garantia_fondo))
+                return;
+
+            const string columna = "GARANTIA_FND_CONTRATO";
+            var contrato = row.ContainsKey(columna)
+                ? GetInt(row, columna)
+                : connection.QueryFirstOrDefault<int?>(
+                    @"SELECT GARANTIA_FND_CONTRATO
+                      FROM dbo.CRD_PREA_PREANALISIS
+                      WHERE COD_PREANALISIS = @CodPreanalisis",
+                    new { CodPreanalisis = codPreanalisis }) ?? 0;
+
+            if (contrato > 0)
+                credito.contrato = contrato.ToString();
         }
 
         /// <summary>
