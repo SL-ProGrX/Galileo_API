@@ -29,6 +29,31 @@ namespace Galileo.BusinessLogic
             return DbfrmGA_Documentos.Documentos_Obtener(filtros);
         }
 
+        public ErrorDto<List<DocumentosArchivoDto>> Documentos_Backup_Obtener(int CodEmpresa, GaDocumento filtros)
+        {
+            return DbfrmGA_Documentos.Documentos_Backup_Obtener(CodEmpresa, filtros);
+        }
+
+        public ErrorDto Documentos_RegistrarConsulta(int CodEmpresa, GaDocumentoMovimientoRequest request)
+        {
+            return DbfrmGA_Documentos.Documentos_RegistrarConsulta(CodEmpresa, request);
+        }
+
+        public ErrorDto<List<GaDocumentoBitacoraDto>> Documentos_Bitacora_Obtener(int CodEmpresa, long fileId)
+        {
+            return DbfrmGA_Documentos.Documentos_Bitacora_Obtener(CodEmpresa, fileId);
+        }
+
+        public ErrorDto Documentos_Restaurar(int CodEmpresa, GaDocumentoMovimientoRequest request)
+        {
+            return DbfrmGA_Documentos.Documentos_Restaurar(CodEmpresa, request);
+        }
+
+        public ErrorDto<GaAlmacenamientoDto> Almacenamiento_Obtener(int CodEmpresa)
+        {
+            return DbfrmGA_Documentos.Almacenamiento_Obtener(CodEmpresa);
+        }
+
         public ErrorDto Documentos_Eliminar(int CodEmpresa, GaDocumentoEliminarRequest request)
         {
             return DbfrmGA_Documentos.Documentos_Eliminar(CodEmpresa, request);

@@ -1,9 +1,9 @@
-﻿using Dapper;
+﻿using System.Globalization;
+using Dapper;
 using Microsoft.Data.SqlClient;
 using Galileo.Models;
 using Galileo.Models.ERROR;
 using Galileo.Models.ProGrX_Personas;
-using Galileo.Models.Security;
 
 namespace Galileo.DataBaseTier.ProGrX_Personas
 {
@@ -11,12 +11,12 @@ namespace Galileo.DataBaseTier.ProGrX_Personas
     {
         private readonly IConfiguration _config;
         private readonly int vModulo = 1;
-        private readonly MSecurityMainDb _Security_MainDB;
+        private readonly MProGrXSecurityMainDb _securityMainDb;
 
         public FrmAFCausasRenunciasDB(IConfiguration config)
         {
             _config = config ?? throw new ArgumentNullException(nameof(config));
-            _Security_MainDB = new MSecurityMainDb(_config);
+            _securityMainDb = new MProGrXSecurityMainDb(_config);
         }
 
         /// <summary>
@@ -119,12 +119,26 @@ namespace Galileo.DataBaseTier.ProGrX_Personas
 
             var result = DbHelper.WithConn(CreatePortalDb(), CodEmpresa, connection =>
             {
-                var queryExiste = "SELECT COUNT(*) FROM causas_renuncias WHERE id_causa = @id_causa";
-                var existe = connection.QueryFirstOrDefault<int>(queryExiste, new { id_causa = causa.id_causa });
+                // Valores previos al cambio, para registrar el antes y después en bitácora
+                var queryAnterior = @"
+                    SELECT Id_Causa AS id_causa,
+                           Descripcion AS descripcion,
+                           Tipo_Apl AS tipo_apl,
+                           mortalidad,
+                           AJUSTE_TASAS AS ajuste_tasas,
+                           liq_alterna,
+                           tasa_planilla,
+                           tasa_ventanilla,
+                           institucion,
+                           cod_Plan AS cod_plan,
+                           activo
+                    FROM causas_renuncias
+                    WHERE id_causa = @id_causa";
+                var anterior = connection.QueryFirstOrDefault<AfCausasRenunciasData>(queryAnterior, new { causa.id_causa });
 
-                return existe > 0
-                    ? AF_CausasRenuncias_Actualizar(connection, causa, CodEmpresa, usuario)
-                    : AF_CausasRenuncias_Insertar(connection, causa, CodEmpresa, usuario);
+                return anterior is null
+                    ? AF_CausasRenuncias_Insertar(connection, causa, CodEmpresa, usuario)
+                    : AF_CausasRenuncias_Actualizar(connection, causa, anterior, CodEmpresa, usuario);
             });
 
             return result.Code == 0 && result.Result is not null
@@ -160,12 +174,12 @@ namespace Galileo.DataBaseTier.ProGrX_Personas
                 CodEmpresa,
                 usuario,
                 $"Causa de Renuncia: {newId} - {causa.descripcion}",
-                "Registra - WEB");
+                "Registra");
 
             return DbHelper.OkResponse($"Insertado correctamente (Id: {newId})");
         }
 
-        private ErrorDto AF_CausasRenuncias_Actualizar(SqlConnection connection, AfCausasRenunciasData causa, int CodEmpresa, string usuario)
+        private ErrorDto AF_CausasRenuncias_Actualizar(SqlConnection connection, AfCausasRenunciasData causa, AfCausasRenunciasData anterior, int CodEmpresa, string usuario)
         {
             connection.Execute(
                 @"UPDATE causas_renuncias SET
@@ -198,11 +212,55 @@ namespace Galileo.DataBaseTier.ProGrX_Personas
             RegistrarBitacora(
                 CodEmpresa,
                 usuario,
-                $"Causa de Renuncia: {causa.id_causa} - {causa.descripcion}",
-                "Modifica - WEB");
+                $"Causa de Renuncia: {causa.id_causa} - {causa.descripcion} | {DescribirCambios(anterior, causa)}",
+                ObtenerMovimientoActualizacion(anterior.activo, causa.activo));
 
             return DbHelper.OkResponse("Actualizado correctamente");
         }
+
+        private static string ObtenerMovimientoActualizacion(int activoAnterior, int activoNuevo)
+        {
+            if (activoAnterior == activoNuevo)
+            {
+                return "Modifica";
+            }
+
+            return activoNuevo == 0 ? "Inactiva" : "Activa";
+        }
+
+        /// <summary>
+        /// Arma el detalle "Campo: antes -> después" solo con los campos que cambiaron.
+        /// </summary>
+        private static string DescribirCambios(AfCausasRenunciasData antes, AfCausasRenunciasData despues)
+        {
+            var campos = new (string Nombre, string Antes, string Despues)[]
+            {
+                ("Activo", SiNo(antes.activo), SiNo(despues.activo)),
+                ("Descripción", Texto(antes.descripcion), Texto(despues.descripcion)),
+                ("Tipo", Texto(antes.tipo_apl), Texto(despues.tipo_apl[..1])),
+                ("Mortalidad", SiNo(antes.mortalidad), SiNo(despues.mortalidad)),
+                ("Arreglo de pagos", SiNo(antes.ajuste_tasas), SiNo(despues.ajuste_tasas)),
+                ("Liq. alterna", SiNo(antes.liq_alterna), SiNo(despues.liq_alterna)),
+                ("Tasa planilla", Numero(antes.tasa_planilla), Numero(despues.tasa_planilla)),
+                ("Tasa ventanilla", Numero(antes.tasa_ventanilla), Numero(despues.tasa_ventanilla)),
+                ("Institución", Numero(antes.institucion), Numero(despues.institucion)),
+                ("Plan", Texto(antes.cod_plan), Texto(despues.cod_plan))
+            };
+
+            var cambios = string.Join("; ", campos
+                .Where(c => c.Antes != c.Despues)
+                .Select(c => $"{c.Nombre}: {c.Antes} -> {c.Despues}"));
+
+            return cambios.Length > 0 ? cambios : "Sin cambios";
+        }
+
+        private static string Texto(string? valor) =>
+            string.IsNullOrWhiteSpace(valor) ? "(vacío)" : valor.Trim();
+
+        private static string SiNo(decimal? valor) => valor.GetValueOrDefault() == 0 ? "No" : "Sí";
+
+        private static string Numero(decimal? valor) =>
+            valor.GetValueOrDefault().ToString("0.####", CultureInfo.InvariantCulture);
 
         /// <summary>
         /// Elimina una causa de renuncia por su identificador.
@@ -230,7 +288,7 @@ namespace Galileo.DataBaseTier.ProGrX_Personas
                     CodEmpresa,
                     usuario,
                     $"Causa de Renuncia: {id_causa}",
-                    "Elimina - WEB");
+                    "Borra");
 
                 return DbHelper.OkResponse("Eliminado correctamente");
             }
@@ -268,13 +326,13 @@ namespace Galileo.DataBaseTier.ProGrX_Personas
 
         private void RegistrarBitacora(int codEmpresa, string usuario, string detalleMovimiento, string movimiento)
         {
-            _Security_MainDB.Bitacora(new BitacoraInsertarDto
+            _securityMainDb.Bitacora(new MProGrXSecurityMainBitacora
             {
-                EmpresaId = codEmpresa,
-                Usuario = usuario,
-                DetalleMovimiento = detalleMovimiento,
-                Movimiento = movimiento,
-                Modulo = vModulo
+                CodEmpresa = codEmpresa,
+                usuario = usuario.ToUpperInvariant(),
+                strDetalleMovimiento = detalleMovimiento,
+                strTipoMovimiento = movimiento,
+                vModulo = vModulo
             });
         }
 
