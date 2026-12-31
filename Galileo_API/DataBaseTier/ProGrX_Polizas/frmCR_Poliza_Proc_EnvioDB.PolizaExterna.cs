@@ -59,7 +59,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Polizas
             => new() { field = "VACIO_" + campo, title = titulo, width = 2000 };
 
         private static GridColumnDto ColumnaDuenoRegistral()
-            => ColumnaSinOrigen("DUENO_REGISTRAL", "DUEÑO REGISTRAL (AVALÚO)");
+            => new() { field = "DUENO_REGISTRAL_NOMBRE", title = "DUEÑO REGISTRAL (AVALÚO)", width = 3000 };
 
         // En hipotecaria y vida no hay origen para la póliza externa: sus columnas quedan vacías.
         private static IEnumerable<GridColumnDto> ColumnasPolizaExterna()
