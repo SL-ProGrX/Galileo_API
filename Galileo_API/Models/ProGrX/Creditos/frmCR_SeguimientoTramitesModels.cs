@@ -127,6 +127,13 @@ namespace Galileo_API.Models.ProGrX.Creditos
         public int pagare_manual { get; set; }
         public long? formulario { get; set; }
         public int ind_aplica_traslado_salario { get; set; }
+        // Alias de spCrd_Operacion_Consulta en bases anteriores a SL-346. Solo lo usa Dapper.
+        internal int pe
+        {
+            get => ind_aplica_traslado_salario;
+            set => ind_aplica_traslado_salario = value;
+        }
+
         public string userrec { get; set; } = string.Empty;
         public string userres { get; set; } = string.Empty;
         public string userfor { get; set; } = string.Empty;

@@ -1,6 +1,9 @@
-﻿using Galileo.DataBaseTier;
+﻿using System.Data;
+using Dapper;
+using Galileo.DataBaseTier;
 using Galileo.Models.ERROR;
 using Galileo_API.Models.ProGrX_Hipotecario;
+using Microsoft.Data.SqlClient;
 
 namespace Galileo_API.DataBaseTier.ProGrX_Hipotecario
 {
@@ -21,24 +24,39 @@ namespace Galileo_API.DataBaseTier.ProGrX_Hipotecario
             int codEmpresa,
             FrmVivGarantiaAvaluoRegistroRequest request)
         {
+            return DbHelper.WithConn(_portalDb, codEmpresa, cn => ConsultarAvaluo(cn, request));
+        }
+
+        public static FrmVivGarantiaAvaluoRegistroResponse? ConsultarAvaluo(
+            SqlConnection cn, FrmVivGarantiaAvaluoRegistroRequest request)
+        {
             const string query = @"
         EXEC dbo.spViv_Garantia_Consulta_Avaluo
             @TipoProfesional,
             @GarantiaId,
             @Operacion;";
 
-            return DbHelper.ExecuteSingleQuery(
-                _portalDb,
-                codEmpresa,
-                query,
-                new FrmVivGarantiaAvaluoRegistroResponse(),
-                new
-                {
-                    TipoProfesional = "I",
-                    GarantiaId = request.id_garantia,
-                    Operacion = request.numero_operacion
-                }
-            );
+            // El SP también actualiza ViviendaGarantia.Viaticos. Al consultar no se debe
+            // persistir ese cambio, ni siquiera si falla la lectura del resultado.
+            if (cn.State == ConnectionState.Closed)
+                cn.Open();
+
+            using var transaction = cn.BeginTransaction();
+            try
+            {
+                return cn.QueryFirstOrDefault<FrmVivGarantiaAvaluoRegistroResponse>(
+                    query, new
+                    {
+                        TipoProfesional = "I",
+                        GarantiaId = request.id_garantia,
+                        Operacion = request.numero_operacion
+                    }, transaction);
+            }
+            finally
+            {
+                if (transaction.Connection is not null)
+                    transaction.Rollback();
+            }
         }
 
         /// <summary>
@@ -78,26 +96,47 @@ namespace Galileo_API.DataBaseTier.ProGrX_Hipotecario
             int codEmpresa,
             FrmVivGarantiaAvaluoMontoCambiarRequest request)
         {
+            return DbHelper.WithConn(_portalDb, codEmpresa, cn => CambiarMontoAvaluo(cn, request));
+        }
+
+        public static FrmVivGarantiaAvaluoMontoCambiarResponse? CambiarMontoAvaluo(
+            SqlConnection cn, FrmVivGarantiaAvaluoMontoCambiarRequest request)
+        {
+            // spVivAvaluos_Cambios no valida ProfesionalCambios. Verificar el crédito
+            // vinculado a la garantía, independientemente de lo mostrado en pantalla.
             const string query = @"
+        IF NOT EXISTS (
+            SELECT 1
+            FROM dbo.ViviendaGarantia G
+            LEFT JOIN dbo.REG_CREDITOS R ON R.ID_SOLICITUD = G.NumeroOperacion
+            WHERE G.IdGarantia = @GarantiaId
+              AND (ISNULL(G.NumeroOperacion, 0) = 0 OR
+                   (R.ID_SOLICITUD IS NOT NULL AND ISNULL(R.Estado, 'T') = 'T'))
+        )
+        BEGIN
+            SELECT 0 AS Pass, 'La garantía no permite modificar los montos de los profesionales.' AS Mensaje;
+            RETURN;
+        END
         EXEC dbo.spVivAvaluos_Cambios
             @GarantiaId,
             @TipoMov,
             @Monto,
             @Usuario;";
 
-            return DbHelper.ExecuteSingleQuery(
-                _portalDb,
-                codEmpresa,
-                query,
-                new FrmVivGarantiaAvaluoMontoCambiarResponse(),
-                new
+            string tipo = request.tipo.Trim();
+            var resultado = cn.QueryFirstOrDefault<FrmVivGarantiaAvaluoMontoCambiarResponse>(
+                query, new
                 {
                     GarantiaId = request.id_garantia,
-                    TipoMov = request.tipo.Trim(),
+                    TipoMov = tipo,
                     Monto = request.monto,
                     Usuario = request.registro_usuario.Trim()
-                }
-            );
+                });
+
+            if (resultado?.pass == 1 && tipo == "Avaluo")
+                resultado.mensaje = "Monto del avalúo actualizado correctamente.";
+
+            return resultado;
         }
 
     }

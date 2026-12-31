@@ -7,6 +7,89 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
 {
     public partial class FrmPreaEstudiov2DB
     {
+        // Antes de ejecutar los SP de guardado, verificar los términos contra el catálogo de la empresa.
+        private static string? ValidarLimitesCredito(IDbConnection connection, FrmPreaEstudiov2GuardarRequest request)
+        {
+            var expediente = request.cod_preanalisis?.Trim() ?? string.Empty;
+            var linea = request.linea?.Trim() ?? string.Empty;
+            var garantia = request.garantia?.Trim() ?? string.Empty;
+            var cedula = request.cedula?.Trim() ?? string.Empty;
+            var destino = request.destino?.Trim() ?? string.Empty;
+            if (linea.Length == 0 || garantia.Length == 0 || cedula.Length == 0 || destino.Length == 0)
+                return "Complete la identificación, línea, destino y garantía del crédito.";
+            if (request.monto <= 0 || request.plazo <= 0)
+                return "El monto y el plazo del crédito deben ser mayores a cero.";
+
+            // El fiador hereda las condiciones del titular. Su edad y membresía no cambian el crédito.
+            if (expediente.Contains('-') || (expediente.Length == 0 &&
+                string.Equals(request.tipo_preanalisis?.Trim(), "S", StringComparison.OrdinalIgnoreCase)))
+            {
+                return ValidarYPrepararFiador(connection, request, expediente);
+            }
+
+            var persona = ObtenerPersonaCredito(connection, expediente, cedula);
+            if (expediente.Length > 0 && persona.Estado == null)
+                return "La identificación no corresponde al expediente seleccionado.";
+            persona.Nacimiento ??= request.fecha_nacimiento;
+            persona.Sexo ??= request.sexo;
+            if (!EdadPensionPreanalisis.Exenta(garantia) && !persona.Nacimiento.HasValue)
+                return "Se requiere la fecha de nacimiento para verificar la edad de pensión.";
+            var limiteEdad = ObtenerLimiteEdad(connection, persona, garantia);
+            if (limiteEdad.HasValue && request.plazo > limiteEdad.Value)
+                return $"El plazo máximo por edad de pensión es de {limiteEdad.Value} meses.";
+
+            var tope = connection.QueryFirstOrDefault<FrmPreaEstudiov2DropdownDto>(
+                SqlGarantiasLinea + " AND C.GARANTIA = @Garantia", new { Linea = linea, Garantia = garantia });
+            if (tope == null) return "La garantía no está configurada para la línea seleccionada.";
+            var maximoLinea = ObtenerTopesLinea(connection, linea).montoMaximo;
+            var montoMaximo = Math.Min(maximoLinea, tope.monto_maximo ?? maximoLinea);
+            if (request.monto > montoMaximo)
+                return $"El monto máximo permitido para la línea {linea} y la garantía es {montoMaximo:N2}.";
+
+            return ValidarPlazoTasa(connection, request, new CreditoCatalogoCalculoParametros
+            {
+                Linea = linea, Destino = destino, Garantia = garantia, Cedula = cedula,
+                Fondo = request.garantia_fondo, Contrato = request.contrato, LimiteEdad = limiteEdad,
+                Estado = persona.Estado ?? string.Empty, EsNuevo = expediente.Length == 0,
+                Monto = request.monto, PlazoActual = request.plazo
+            });
+        }
+
+        private static string? ValidarYPrepararFiador(
+            IDbConnection connection, FrmPreaEstudiov2GuardarRequest request, string expediente)
+        {
+            var maestro = expediente.Length > 0 ? ObtenerExpedientePadre(expediente) : request.cod_preanalisis_ref?.Trim();
+            const string sqlMaestro = SqlCantidadFiadoresMaestro + @"
+                AND M.COD_LINEA = @Linea AND M.GARANTIA = @Garantia AND M.COD_DESTINO = @Destino
+                AND M.MONTO = @Monto AND M.PLAZO = @Plazo AND M.TASA = @Tasa";
+            var cantidad = connection.QuerySingleOrDefault<int?>(sqlMaestro, new
+            {
+                Maestro = maestro, request.linea, request.garantia, request.destino,
+                request.monto, request.plazo, request.tasa
+            });
+            if (!cantidad.HasValue)
+                return "Las condiciones del fiador deben coincidir con las del expediente principal.";
+
+            request.fiadores = Math.Max(1, cantidad.Value);
+            LiquidezFiador.Aplicar(request, request.fiadores, request.compromiso,
+                request.salario_mensual, request.componentes_adicionales,
+                request.ingreso_privado, request.ingreso_privado_porc);
+            return null;
+        }
+
+        private static string? ValidarPlazoTasa(IDbConnection connection, FrmPreaEstudiov2GuardarRequest request,
+            CreditoCatalogoCalculoParametros parametros)
+        {
+            var linea = parametros.Linea;
+            if (EsFondo(parametros.Garantia) && string.IsNullOrWhiteSpace(parametros.Fondo))
+                return "Seleccione el fondo de respaldo.";
+            var (tasa, plazoMaximo, _) = RecalcularTasaPlazoCatalogo(connection, parametros);
+            if (plazoMaximo <= 0) return "No hay plazo disponible para el monto, la línea y la garantía seleccionados.";
+            if (request.plazo > plazoMaximo) return $"La línea {linea} permite un máximo de {plazoMaximo} meses.";
+            if (request.tasa != tasa) return $"La tasa permitida para la línea {linea} es {tasa:0.00##}%. Recalcule el crédito.";
+            return null;
+        }
+
         /// <summary>
         /// Guarda el preanálisis (nuevo expediente, nuevo sub-expediente, o modificación).
         /// </summary>
@@ -29,6 +112,14 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 var usuario = request.usuario?.Trim() ?? string.Empty;
                 var codPreanalisisActual = request.cod_preanalisis?.Trim() ?? string.Empty;
                 var esNuevo = string.IsNullOrEmpty(codPreanalisisActual);
+                var errorCredito = ValidarLimitesCredito(connection, request);
+                if (errorCredito != null)
+                {
+                    response.Code = -1;
+                    response.Description = errorCredito;
+                    return response;
+                }
+
                 request.cod_oficina = request.cod_oficina?.Trim() ?? string.Empty;
                 if (request.cod_oficina.Length > 0 && !OficinaActiva(connection, request.cod_oficina))
                 {
@@ -75,6 +166,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     // pestaña por pestaña. Por ahora se mantiene la llamada existente (parámetros
                     // nombrados, solo los campos que si están confirmados) — pendiente de
                     // completar cuando se audite cada pestaña restante.
+                    RefundicionesPreaDB.ValidarResumen(connection, request);
                     codPreanalisisResultado = GuardarModifica(connection, usuario, request, notasCumplimiento);
                 }
 
@@ -223,8 +315,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 TasaPtsBono = tasaPtsBono,
                 GarantiaFondoContrato = garantiaFondoContrato,
                 Edad = edad,
-                EdadAplica = request.edad_aplica,
-                EdadJustificacion = request.edad_justificacion ?? string.Empty,
+                EdadAplica = 0,
+                EdadJustificacion = string.Empty,
                 Cph = cph,
                 MontoConstruccion = request.monto_construccion,
                 PolizaVehiculo = BoolToInt(request.poliza_vehiculo),
@@ -262,7 +354,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
         /// tipo (p.ej. @52 COD_GARANTIA vs @51 GARANTIA, @93 vs @94 póliza/valor vehículo, @43
         /// LIQUIDO_TOTAL con dos candidatos, conversiones int/numeric), ~21 sin ningún control
         /// migrado en Angular (cargas CCSS/asociación/FRAP, frecuencia de pago, tasa estresada,
-        /// mejora de cuota, etc. — requieren decisión de negocio: ¿migrar UI o default
+        /// etc. — requieren decisión de negocio: ¿migrar UI o default
         /// documentado?), y 5 que necesitan verificarse contra el .frm antes de mapear
         /// (@6 FECHA_CREACION, @59 NSUB_EXP, @82 CODPRM_COMPAD, @103 REFUNDICIONES_MORA,
         /// @104 SALARIO_USURA). No se adivinan esos valores.
@@ -424,13 +516,10 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             // PTS_EXTRA_FAP (#65) = txtFrapPorc.Text en VB6.
             var ptsExtraFrap = NormalizarFrapPorc(request.pts_extra_frap ?? 0m);
             parameters.Add("@PTS_EXTRA_FAP", ptsExtraFrap, DbType.Decimal);
-            // MONTO_MEJORA_CUOTA (#99) = txtCuotaDiferencia.Text, control en vivo sin equivalente
-            // en Angular hoy; el SP lo exige sin default, así que se documenta en 0 (igual patrón
-            // ya usado para monto_poliza_prenda). MEJORA_CUOTA (#102) se deriva EXACTO de ese mismo
-            // valor en VB6 ("S" si < 0, si no "N", líneas 12230-12234): con 0 documentado, la regla
-            // de VB6 da "N" de forma determinística, no es un valor inventado aparte.
-            parameters.Add("@MONTO_MEJORA_CUOTA", 0m, DbType.Decimal);
-            parameters.Add("@MEJORA_CUOTA", "N", DbType.String);
+            var diferencia = CuotasTransitoDB.Diferencia(
+                request.cuota, request.refundiciones_cuota, request.desembolsos_cuota, request.creditos_cancelados);
+            parameters.Add("@MONTO_MEJORA_CUOTA", Math.Max(0m, -diferencia), DbType.Decimal);
+            parameters.Add("@MEJORA_CUOTA", diferencia < 0 ? "S" : "N", DbType.String);
 
             // ---- Fase 5: últimos 3 params ❓ resueltos leyendo sbEstudio_Guarda_Modifica ----
             // FECHA_CREACION (#6) en VB6 es el literal "Null" (línea 12270) — no se reescribe al
@@ -459,7 +548,36 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 commandType: CommandType.StoredProcedure
             );
 
+            ConservarLiquidezCeroFiador(connection, codPreanalisis, request);
+
+            if (estadoGuardar == "P" && codPreanalisisOverride is null)
+                CuotasTransitoDB.ActualizarPendiente(connection, codPreanalisis);
+
             return codPreanalisis;
+        }
+
+        private static void ConservarLiquidezCeroFiador(IDbConnection connection, string expediente,
+            FrmPreaEstudiov2GuardarRequest request)
+        {
+            // spCrdPreaValidaRegistroLiquidez sustituye un cero válido usando el compromiso completo.
+            if (EsExpedientePrincipal(expediente) || request.fiadores < 2 || request.componente_adicional_porc != 0m ||
+                (request.liquidez_sin_fianzas_comp != 0m && request.liquidez_con_fianzas_comp != 0m))
+                return;
+
+            const string sql = @"
+                UPDATE dbo.CRD_PREA_PREANALISIS
+                SET LIQUIDEZ_SIMPLE = @SinFianzas, LIQUIDEZ_SFIANZAS_CA = @SinFianzas,
+                    LIQUIDEZ_CFIANZAS = @ConFianzas, LIQUIDEZ_CFIANZAS_CA = @ConFianzas
+                WHERE COD_PREANALISIS = @Expediente AND TIPO_PREANALISIS = 'S'
+                  AND COPM_ADICIONAL = 0 AND NSUB_EXP = @Numero
+                  AND COMPROMISO = @Compromiso AND FIANZAS = @Fianzas
+                  AND LIQUIDO_TOTAL = ROUND(@Total, 2) AND LIQUIDEZ_SIMPLE = LIQUIDO_TOTAL - COMPROMISO";
+            connection.Execute(sql, new
+            {
+                Expediente = expediente, Numero = request.fiadores, Compromiso = request.compromiso,
+                Total = request.total_liquido_persona, Fianzas = request.fianzas,
+                SinFianzas = request.liquidez_sin_fianzas, ConFianzas = request.liquidez_con_fianzas
+            });
         }
 
         /// <summary>
@@ -506,7 +624,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
 
             try { connection.Execute("EXEC spCRDPreaRefundiciones @Expediente, 'I'", parameters); } catch { /* no bloqueante, igual que VB6 (solo MsgBox) */ }
             try { connection.Execute("EXEC spCRDPreaFianzas @Expediente, 'I'", parameters); } catch { /* no bloqueante */ }
-            try { connection.Execute("EXEC spCRDPreaCreditosTransito @Expediente, 'I', 0", parameters); } catch { /* no bloqueante */ }
+            connection.Execute("EXEC dbo.spCRDPreaCreditosTransito @Expediente, 'I', 0", parameters);
 
             // Usar el mismo corte de colilla que las deducciones manuales.
             try

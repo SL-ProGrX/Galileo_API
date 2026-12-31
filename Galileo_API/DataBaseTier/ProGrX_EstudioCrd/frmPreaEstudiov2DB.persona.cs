@@ -77,7 +77,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                                  FECHA_NACIMIENTO AS fecha_nacimiento,
                                  sexo
                           FROM CRD_PREA_PREANALISIS
-                          WHERE cedula = @Cedula",
+                          WHERE cedula = @Cedula
+                          ORDER BY FECHA_CREACION DESC",
                         parameters) as IDictionary<string, object>;
                 }
 
@@ -100,11 +101,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                         ObtenerFechaReferenciaEdad(connection, codPreanalisis),
                         GetString(dict, "sexo"),
                         plazo),
-                    new EdadPlazoReglas(
-                        parametros.Entero("01"),
-                        parametros.Entero("02"),
-                        datosPersona.EdadAplica,
-                        datosPersona.EdadJustificacion));
+                    new EdadPensionPreanalisis(parametros.Entero("01"), parametros.Entero("02")));
 
                 result.Result = new FrmPreaEstudiov2EncabezadoDto
                 {

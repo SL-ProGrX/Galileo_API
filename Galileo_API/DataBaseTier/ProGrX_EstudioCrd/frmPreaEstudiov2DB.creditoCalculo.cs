@@ -1,5 +1,6 @@
 ﻿using Dapper;
 using Galileo.Models.ERROR;
+using Galileo_API.DataBaseTier.ProGrX.Creditos;
 using Galileo_API.Models.ProGrX_EstudioCrd;
 using System;
 using System.Collections.Generic;
@@ -97,32 +98,37 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             {
                 using var connection = _portalDb.CreateConnection(codEmpresa);
 
-                Console.WriteLine($"[Credito_Recalcular] codEmpresa={codEmpresa} origen='{request.origen}' linea='{request.linea}' destino='{request.destino}' garantia='{request.garantia}' monto={request.monto} plazo={request.plazo} tasa={request.tasa} cedula='{request.cedula}' estado='{request.estado}'");
-
                 var tasa = request.tasa;
                 var plazo = request.plazo;
+                int? plazoMaximo = null;
                 var tasaPtsBono = 0m;
-                var tasaDesdeCatalogo = false;
-
-                if (string.Equals(request.origen, "monto", StringComparison.OrdinalIgnoreCase))
+                var porMonto = string.Equals(request.origen, "monto", StringComparison.OrdinalIgnoreCase);
+                var cedula = request.cedula?.Trim() ?? string.Empty;
+                var linea = request.linea?.Trim() ?? string.Empty;
+                var garantia = request.garantia?.Trim() ?? string.Empty;
+                var expediente = request.cod_preanalisis?.Trim() ?? string.Empty;
+                if (!expediente.Contains('-') && PuedeCalcularPlazo(linea, garantia, request.monto, request.garantia_fondo))
                 {
-                    (tasa, plazo, tasaPtsBono, tasaDesdeCatalogo) = RecalcularTasaPlazoCatalogo(
-                        connection,
-                        new CreditoCatalogoCalculoParametros
-                        {
-                            Linea = request.linea,
-                            Destino = request.destino,
-                            Garantia = request.garantia,
-                            Cedula = request.cedula,
-                            Estado = request.estado,
-                            Monto = request.monto,
-                            TasaActual = tasa,
-                            PlazoActual = plazo
-                        });
+                    var persona = ObtenerPersonaCredito(connection, expediente, cedula);
+                    (tasa, plazoMaximo, tasaPtsBono) = RecalcularTasaPlazoCatalogo(connection, new CreditoCatalogoCalculoParametros
+                    {
+                        Linea = linea,
+                        Destino = request.destino?.Trim() ?? string.Empty,
+                        Garantia = garantia,
+                        Fondo = request.garantia_fondo,
+                        Contrato = request.contrato,
+                        Cedula = cedula,
+                        Estado = persona.Estado ?? request.estado ?? string.Empty,
+                        EsNuevo = expediente is "" or "0",
+                        Monto = request.monto,
+                        PlazoActual = porMonto ? 0 : request.plazo,
+                        LimiteEdad = ObtenerLimiteEdad(connection, persona, garantia)
+                    });
+                    plazo = porMonto ? plazoMaximo.Value : Math.Clamp(request.plazo, 0, plazoMaximo.Value);
                 }
 
                 var polizaIncendio = request.poliza_incendio;
-                var frecuenciaPago = ObtenerFrecuenciaPago(connection, request.cedula);
+                var frecuenciaPago = ObtenerFrecuenciaPago(connection, cedula);
 
                 var recalculo = RecalcularCreditoPolizas(
                     connection,
@@ -133,6 +139,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                         Tasa = tasa,
                         FrecuenciaPago = frecuenciaPago,
                         MontoConstruccion = request.monto_construccion,
+                        Garantia = garantia,
                         PolizaVida = request.poliza_vida,
                         PolizaIncendio = polizaIncendio,
                         PolizaPrenda = request.poliza_prenda,
@@ -143,6 +150,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 {
                     tasa = tasa,
                     plazo = plazo,
+                    plazo_maximo = plazoMaximo,
                     cuota = recalculo.Cuota,
                     compromiso = recalculo.Compromiso,
                     monto_poliza_vida = recalculo.MontoPolizaVida,
@@ -151,10 +159,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     monto_poliza_desempleo = recalculo.MontoPolizaDesempleo,
                     poliza_incendio = polizaIncendio || recalculo.PolizaIncendioAutoMarcada,
                     tasa_pts_bono = tasaPtsBono,
-                    tasa_desde_catalogo = tasaDesdeCatalogo,
+                    tasa_desde_catalogo = plazoMaximo.HasValue,
                 };
-
-                Console.WriteLine($"[Credito_Recalcular] RESULT tasa={tasa} plazo={plazo} cuota={recalculo.Cuota} compromiso={recalculo.Compromiso} tasaPtsBono={tasaPtsBono}");
             }
             catch (Exception ex)
             {
@@ -206,10 +212,13 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             public string Linea { get; init; } = string.Empty;
             public string Destino { get; init; } = string.Empty;
             public string Garantia { get; init; } = string.Empty;
+            public string? Fondo { get; init; }
+            public string? Contrato { get; init; }
             public string Cedula { get; init; } = string.Empty;
             public string Estado { get; init; } = string.Empty;
+            public bool EsNuevo { get; init; }
             public decimal Monto { get; init; }
-            public decimal TasaActual { get; init; }
+            public int? LimiteEdad { get; init; }
             public int PlazoActual { get; init; }
         }
 
@@ -220,6 +229,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             public decimal Tasa { get; init; }
             public string FrecuenciaPago { get; init; } = "M";
             public decimal MontoConstruccion { get; init; }
+            public string Garantia { get; init; } = string.Empty;
             public bool PolizaVida { get; init; }
             public bool PolizaIncendio { get; init; }
             public bool PolizaPrenda { get; init; }
@@ -237,57 +247,78 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 : MCobroDb.fxCalcula_Cuota(monto, plazo, tasa, frecuencia);
         }
 
-        /// <summary>
-        /// Tasa configurada en el catálogo para la línea, monto, destino y garantía del expediente
-        /// (VB6: fxCatalogoRango tipo 'I'). 0 si no aplica: Fondos (garantía 'Y') o sin monto.
-        /// Angular la usa como tope de la tasa al cargar el expediente.
-        /// </summary>
-        private static decimal ObtenerTasaLinea(IDbConnection connection, FrmPreaEstudiov2CreditoDto credito)
-        {
-            var esFondo = string.Equals(credito.garantia?.Trim(), "Y", StringComparison.OrdinalIgnoreCase);
-            if (esFondo || string.IsNullOrWhiteSpace(credito.linea) || credito.monto <= 0)
-            {
-                return 0m;
-            }
+        private static bool EsFondo(string garantia) =>
+            string.Equals(garantia.Trim(), "Y", StringComparison.OrdinalIgnoreCase);
 
-            return CalcularCatalogoRango(connection, credito.linea, credito.monto, "I", credito.destino, credito.garantia);
+        private static bool PuedeCalcularPlazo(string linea, string garantia, decimal monto, string? fondo) =>
+            monto > 0 && !string.IsNullOrWhiteSpace(linea) && !string.IsNullOrWhiteSpace(garantia)
+            && (!EsFondo(garantia) || !string.IsNullOrWhiteSpace(fondo));
+
+        private sealed class PersonaCredito
+        {
+            public DateTime? Nacimiento { get; set; }
+            public string? Sexo { get; set; }
+            public DateTime? Creacion { get; set; }
+            public string? Estado { get; set; }
         }
 
-        /// <summary>
-        /// VB6: fxCatalogoRango(codigo, monto, tipo, destino, garantia) — mValidacion.bas
-        /// línea 414-426. Wrapper delgado sobre el UDF de SQL Server, sin lógica de rango
-        /// en VB6: SELECT dbo.fxCrdCatalogoRango('&lt;codigo&gt;',&lt;monto&gt;,'&lt;tipo&gt;','&lt;destino&gt;','&lt;garantia&gt;').
-        /// tipo: 'I' = Tasa (Interés), 'P' = Plazo.
-        /// </summary>
-        private static decimal CalcularCatalogoRango(
-            IDbConnection connection, string codigo, decimal monto, string tipo, string destino, string garantia)
+        private static PersonaCredito ObtenerPersonaCredito(IDbConnection connection, string expediente, string cedula)
         {
-            const string sql = "SELECT dbo.fxCrdCatalogoRango(@Codigo, @Monto, @Tipo, @Destino, @Garantia)";
-            return connection.QueryFirstOrDefault<decimal?>(sql, new
+            // El expediente conserva la fecha de referencia de la evaluación original.
+            const string sql = @"SELECT COALESCE(P.FECHA_NACIMIENTO, S.FECHA_NAC) AS Nacimiento,
+                                        COALESCE(NULLIF(RTRIM(P.SEXO), ''), S.SEXO) AS Sexo,
+                                        P.FECHA_CREACION AS Creacion, P.ESTADO AS Estado
+                                 FROM (SELECT @Cedula AS Cedula) D
+                                 LEFT JOIN dbo.SOCIOS S ON S.CEDULA = D.Cedula
+                                 LEFT JOIN dbo.CRD_PREA_PREANALISIS P ON P.COD_PREANALISIS = @Expediente
+                                      AND P.CEDULA = D.Cedula";
+            return connection.QueryFirst<PersonaCredito>(sql, new { Expediente = expediente, Cedula = cedula });
+        }
+
+        private static int? ObtenerLimiteEdad(IDbConnection connection, PersonaCredito persona, string garantia,
+            ParametrosGlobales? parametros = null)
+        {
+            if (EdadPensionPreanalisis.Exenta(garantia) || !persona.Nacimiento.HasValue) return null;
+            parametros ??= ParametrosGlobales.Leer(connection);
+            var regla = new EdadPensionPreanalisis(parametros.Entero("01"), parametros.Entero("02"));
+            return regla.MesesDisponibles(persona.Nacimiento.Value, persona.Creacion ?? ObtenerFechaServidor(connection),
+                persona.Sexo ?? string.Empty);
+        }
+
+        private static void CargarLimitesCredito(IDbConnection connection, FrmPreaEstudiov2CargaResponse estudio,
+            IDictionary<string, object>? titular, ParametrosGlobales parametros)
+        {
+            estudio.catalogos.plazo_maximo = 0;
+            if (titular == null) return;
+
+            var linea = GetString(titular, "Cod_Linea");
+            var garantia = GetString(titular, "GARANTIA");
+            var monto = GetDecimal(titular, "Monto");
+            var fondo = GetString(titular, "GARANTIA_FND");
+            if (!PuedeCalcularPlazo(linea, garantia, monto, fondo)) return;
+
+            var persona = new PersonaCredito
             {
-                Codigo = codigo ?? string.Empty,
+                Nacimiento = GetDateTime(titular, "fecha_nacimiento"),
+                Creacion = GetDateTime(titular, "FECHA_CREACION"),
+                Sexo = GetString(titular, "sexo")
+            };
+            var limites = RecalcularTasaPlazoCatalogo(connection, new CreditoCatalogoCalculoParametros
+            {
+                Linea = linea,
+                Destino = GetString(titular, "cod_destino"),
+                Garantia = garantia,
+                Fondo = fondo,
+                Contrato = titular.ContainsKey("GARANTIA_FND_CONTRATO")
+                    ? GetString(titular, "GARANTIA_FND_CONTRATO") : estudio.credito.contrato,
+                LimiteEdad = ObtenerLimiteEdad(connection, persona, garantia, parametros),
+                Cedula = GetString(titular, ColCedula),
+                Estado = GetString(titular, "Estado"),
                 Monto = monto,
-                Tipo = tipo,
-                Destino = destino ?? string.Empty,
-                Garantia = garantia ?? string.Empty
-            }) ?? 0m;
-        }
-
-        /// <summary>VB6: fxBonoPlazoMembresia(cedula, garantia).</summary>
-        private static int CalcularBonoPlazoMembresia(
-            IDbConnection connection, string cedula, string garantia)
-        {
-            if (string.IsNullOrWhiteSpace(cedula) || string.IsNullOrWhiteSpace(garantia))
-            {
-                return 0;
-            }
-
-            const string sql = "SELECT dbo.fxCrdPlazoBonifica(@Cedula, @Garantia)";
-            return connection.QueryFirstOrDefault<int?>(sql, new
-            {
-                Cedula = cedula,
-                Garantia = garantia
-            }) ?? 0;
+                PlazoActual = GetInt(titular, "Plazo")
+            });
+            estudio.catalogos.plazo_maximo = limites.plazoMaximo;
+            estudio.catalogos.tasa_linea = limites.tasa;
         }
 
         /// <summary>VB6: fxBonoMembresia(cedula, linea, garantia, destino, plazo) —
@@ -311,73 +342,43 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             }) ?? 0m;
         }
 
-        /// <summary>
-        /// VB6: sbCalcularCuota, Case "txtMonto" (frmPreaEstudiov2.frm ~línea 14879-14911).
-        /// Re-deriva Plazo y Tasa desde el catálogo específico por
-        /// línea/monto/destino/garantía, aplica el plazo por membresía y
-        /// aplica el bono de tasa cuando el Estado del expediente es 'R' o 'P'. No cubre
-        /// la rama de Garantía "Y" (Fondos) con Tag de fondo ya establecido — para Fondos el
-        /// Tasa/Plazo ya vienen fijados por Prea_frmPreaEstudiov2_Fondo_Calcular.
-        /// </summary>
-        private static (decimal tasa, int plazo, decimal tasaPtsBono, bool tasaDesdeCatalogo) RecalcularTasaPlazoCatalogo(
-            IDbConnection connection,
-            CreditoCatalogoCalculoParametros parametros)
+        // El monto determina el tramo. Al cambiar el plazo, el bono de tasa usa el plazo efectivo.
+        private static (decimal tasa, int plazoMaximo, decimal tasaPtsBono) RecalcularTasaPlazoCatalogo(
+            IDbConnection connection, CreditoCatalogoCalculoParametros parametros)
         {
-            var tasa = parametros.TasaActual;
-            var plazo = parametros.PlazoActual;
-            var tasaDesdeCatalogo = false;
+            var rango = RangoCredito.Consultar(connection, parametros.Linea, parametros.Monto,
+                parametros.Destino, parametros.Garantia, parametros.Cedula);
+            var fondo = EsFondo(parametros.Garantia) && !string.IsNullOrWhiteSpace(parametros.Fondo)
+                ? ObtenerCalculoFondo(connection, parametros.Cedula, parametros.Fondo.Trim(), parametros.Contrato?.Trim())
+                : null;
+            var plazo = rango.PlazoMaximo(parametros.EsNuevo, parametros.Estado, parametros.LimiteEdad,
+                fondo?.aplica_plazo == true ? fondo.plazo : null);
+            if (fondo?.aplica_tasa == true)
+                return (fondo.tasa, plazo, 0m);
+            var tasa = rango.Tasa;
 
-            var esFondo = string.Equals(parametros.Garantia.Trim(), "Y", StringComparison.OrdinalIgnoreCase);
+            // La tasa conserva su regla de estados, independiente del tope de plazo en altas.
+            if (plazo == 0 || !rango.AsociadoActivo || !RangoCredito.PermiteBonificacion(parametros.Estado))
+                return (tasa, plazo, 0m);
 
-            Console.WriteLine($"[RecalcularTasaPlazoCatalogo] linea='{parametros.Linea}' destino='{parametros.Destino}' garantia='{parametros.Garantia}' monto={parametros.Monto} tasaActual={parametros.TasaActual} plazoActual={parametros.PlazoActual} esFondo={esFondo} estado='{parametros.Estado}'");
-
-            if (!esFondo && !string.IsNullOrWhiteSpace(parametros.Linea) && parametros.Monto > 0)
-            {
-                plazo = (int)CalcularCatalogoRango(
-                    connection, parametros.Linea, parametros.Monto, "P", parametros.Destino, parametros.Garantia);
-                tasa = CalcularCatalogoRango(
-                    connection, parametros.Linea, parametros.Monto, "I", parametros.Destino, parametros.Garantia);
-                tasaDesdeCatalogo = true;
-                Console.WriteLine($"[RecalcularTasaPlazoCatalogo] CatalogoRango result: plazo={plazo} tasa={tasa}");
-            }
-
-            var tasaPtsBono = 0m;
-            var estadoTrim = parametros.Estado.Trim();
-            if (estadoTrim.Equals("R", StringComparison.OrdinalIgnoreCase) || estadoTrim.Equals("P", StringComparison.OrdinalIgnoreCase))
-            {
-                var bono = CalcularBonoMembresia(
-                    connection,
-                    parametros.Cedula,
-                    parametros.Linea,
-                    parametros.Garantia,
-                    parametros.Destino,
-                    plazo);
-                var plazoBono = CalcularBonoPlazoMembresia(
-                    connection, parametros.Cedula, parametros.Garantia);
-                if (bono > 0)
-                {
-                    tasa -= bono;
-                    tasaPtsBono = bono;
-                }
-
-                if (plazoBono > 0)
-                {
-                    plazo = plazoBono;
-                }
-            }
-
-            return (tasa, plazo, tasaPtsBono, tasaDesdeCatalogo);
+            var plazoEfectivo = parametros.PlazoActual > 0 ? Math.Min(parametros.PlazoActual, plazo) : plazo;
+            var bono = CalcularBonoMembresia(connection, parametros.Cedula, parametros.Linea,
+                parametros.Garantia, parametros.Destino, plazoEfectivo);
+            bono = Math.Clamp(bono, 0m, Math.Max(0m, tasa));
+            return (tasa - bono, plazo, bono);
         }
 
-        /// <summary>VB6: dbo.fxCrd_Prea_Poliza_Vida(Monto) — sbCalculaPolizaDeVida, línea ~15080.</summary>
-        private static decimal CalcularPolizaVida(IDbConnection connection, decimal monto)
+        /// <summary>Para prendarios usa el mismo cálculo de vida que spCRDPreaSolicitudCrd al crear la operación.</summary>
+        private static decimal CalcularPolizaVida(IDbConnection connection, decimal monto, string garantia)
         {
             if (monto <= 0)
             {
                 return 0m;
             }
 
-            const string sql = "SELECT dbo.fxCrd_Prea_Poliza_Vida(@Monto)";
+            var sql = string.Equals(garantia?.Trim(), "P", StringComparison.OrdinalIgnoreCase)
+                ? "SELECT dbo.fxCRDCalculaCuotaPolizaVida(@Monto, 'P')"
+                : "SELECT dbo.fxCrd_Prea_Poliza_Vida(@Monto)";
             return connection.QueryFirstOrDefault<decimal?>(sql, new { Monto = monto }) ?? 0m;
         }
 
@@ -447,7 +448,9 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 autoMarcada = true;
             }
 
-            var montoPolizaVida = parametros.PolizaVida ? CalcularPolizaVida(connection, parametros.Monto) : 0m;
+            var montoPolizaVida = parametros.PolizaVida
+                ? CalcularPolizaVida(connection, parametros.Monto, parametros.Garantia)
+                : 0m;
             var montoPolizaIncendio = polizaIncendio
                 ? CalcularPolizaIncendio(connection, parametros.Monto, parametros.MontoConstruccion)
                 : 0m;

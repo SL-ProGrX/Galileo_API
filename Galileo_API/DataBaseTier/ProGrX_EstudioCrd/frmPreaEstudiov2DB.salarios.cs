@@ -8,6 +8,28 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
 {
     public partial class FrmPreaEstudiov2DB
     {
+        public ErrorDto<AnalisisSalariosDto> Prea_frmPreaEstudiov2_AnalisisSalarios(
+            int codEmpresa, AnalisisSalariosRequest request)
+        {
+            if (string.IsNullOrWhiteSpace(request?.cod_preanalisis))
+                return DbHelper.CreateErrorResponse<AnalisisSalariosDto>("Seleccione un expediente.", -2);
+
+            return DbHelper.WithConn(_portalDb, codEmpresa, connection =>
+                AnalisisSalariosDB.Consultar(connection, request));
+        }
+
+        // Misma institución y rango inclusivo de spCrd_Prea_NumPagos, en una sola lectura.
+        private static List<PeriodoTresPagosDto> PeriodosTresPagos(IDbConnection connection,
+            string expediente) =>
+            connection.Query<PeriodoTresPagosDto>(@"
+                SELECT CONVERT(date, T.INICIO) AS inicio, CONVERT(date, T.CORTE) AS corte
+                FROM dbo.CRD_PREA_PREANALISIS P
+                JOIN dbo.SOCIOS S ON S.CEDULA = P.CEDULA
+                JOIN dbo.CRD_PREA_TABLA_PAGOS T ON T.COD_INSTITUCION = S.COD_INSTITUCION
+                WHERE P.COD_PREANALISIS = @Expediente AND T.NPAGOS = 3
+                  AND T.INICIO IS NOT NULL AND T.CORTE IS NOT NULL",
+                new { Expediente = expediente }).ToList();
+
         /// <summary>
         /// Guarda la "Tabla de Salarios" (gSalarios en VB6). VB6: sbSalarios_Guardar
         /// (frmPreaEstudiov2.frm línea ~13737):
@@ -71,11 +93,16 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
         {
             var filas = tablaSalarios?.ToList()
                 ?? throw new PreaSalariosValidacionException("Debe enviar la tabla de salarios.");
+            var automatico = ParametrosGlobales.Leer(connection).AnalisisAutomatico;
+            if (automatico && filas.Count > 12)
+                throw new PreaSalariosValidacionException("La tabla de análisis admite hasta 12 meses.");
             for (var indice = 0; indice < filas.Count; indice++)
             {
                 var fila = filas[indice];
                 if (fila is null || !fila.fecha.HasValue || fila.fecha.Value.Year < 1753)
                     throw new PreaSalariosValidacionException($"Debe indicar una fecha válida del salario en la fila {indice + 1}.");
+                if (automatico && (fila.monto_aguinaldo_escolar < 0 || fila.monto_aguinaldo_escolar > fila.ca))
+                    throw new PreaSalariosValidacionException($"Revise el aguinaldo o salario escolar en la fila {indice + 1}.");
                 if (fila.mes < 0)
                     throw new PreaSalariosValidacionException($"El mes de la fila {indice + 1} no puede ser negativo.");
             }
@@ -94,54 +121,46 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 "EXEC spCrdPreaEliminarSalarios @Expediente",
                 new { Expediente = codPreanalisis }, transaction);
 
-            const string sqlSistema = @"EXEC spCrdPreaGeneraSalariosSistema
-                @Expediente, @Salario, @Fecha, @Orden, @Ca, @Mes";
-            const string sqlOtros = @"EXEC spCrdPreaGeneraSalariosConsultaLinea
-                @Expediente, @Salario, @Fecha, @Orden, @Ca, @Mes";
-
-
-            for (var indice = 0; indice < filas.Count; indice++)
+            foreach (var sistema in new[] { true, false })
             {
-                var fila = filas[indice];
-                connection.Execute(
-                    sqlSistema,
-                    Prea_frmPreaEstudiov2_TablaSalarios_Parametros(new TablaSalariosParametros
+                var procedimiento = sistema ? "dbo.spCrdPreaGeneraSalariosSistema"
+                                           : "dbo.spCrdPreaGeneraSalariosConsultaLinea";
+                for (var indice = 0; indice < filas.Count; indice++)
+                {
+                    var fila = filas[indice];
+                    var valores = new TablaSalariosParametros
                     {
                         CodPreanalisis = codPreanalisis,
                         Fila = fila,
                         Orden = indice + 1,
-                        Salario = fila.salario_s
-                    }), transaction);
+                        Salario = sistema ? fila.salario_s : fila.salario_rh
+                    };
+                    connection.Execute(procedimiento, Prea_frmPreaEstudiov2_TablaSalarios_Parametros(valores, automatico),
+                        transaction, commandType: CommandType.StoredProcedure);
+                }
             }
-
-            for (var indice = 0; indice < filas.Count; indice++)
-            {
-                var fila = filas[indice];
-                connection.Execute(
-                    sqlOtros,
-                    Prea_frmPreaEstudiov2_TablaSalarios_Parametros(new TablaSalariosParametros
-                    {
-                        CodPreanalisis = codPreanalisis,
-                        Fila = fila,
-                        Orden = indice + 1,
-                        Salario = fila.salario_rh
-                    }), transaction);
-            }
+            if (automatico) AnalisisSalariosDB.RegistrarEstadisticaRH(connection, transaction, codPreanalisis, filas);
             transaction.Commit();
         }
 
         /// <summary>
         /// Crea los parámetros comunes para registrar una fila de la tabla de salarios.
         /// </summary>
-        private static DynamicParameters Prea_frmPreaEstudiov2_TablaSalarios_Parametros(TablaSalariosParametros valores)
+        private static DynamicParameters Prea_frmPreaEstudiov2_TablaSalarios_Parametros(TablaSalariosParametros valores, bool automatico)
         {
             var parameters = new DynamicParameters();
-            parameters.Add("@Expediente", valores.CodPreanalisis, DbType.String);
-            parameters.Add("@Salario", valores.Salario, DbType.Decimal);
-            parameters.Add("@Fecha", valores.Fila.fecha, DbType.Date);
-            parameters.Add("@Orden", valores.Orden, DbType.Int32);
-            parameters.Add("@Ca", valores.Fila.ca, DbType.Decimal);
-            parameters.Add("@Mes", valores.Fila.mes, DbType.Int32);
+            parameters.Add("@COD_PREANALISIS", valores.CodPreanalisis, DbType.String);
+            parameters.Add("@SALARIOSISTEMA", valores.Salario, DbType.Decimal);
+            parameters.Add("@FECHA", valores.Fila.fecha, DbType.Date);
+            parameters.Add("@ORDEN", valores.Orden, DbType.Int32);
+            parameters.Add("@MONTO_CA", valores.Fila.ca, DbType.Decimal);
+            parameters.Add("@MES_RH", valores.Fila.mes, DbType.Int32);
+            if (automatico)
+            {
+                parameters.Add("@TRES_PAGOS", valores.Fila.tres_pagos, DbType.Boolean);
+                parameters.Add("@MONTO_AGUINALDO_ESCOLAR", valores.Fila.monto_aguinaldo_escolar, DbType.Decimal);
+                parameters.Add("@IND_JUSTIFICACION", valores.Fila.ind_justificacion, DbType.Boolean);
+            }
             return parameters;
         }
 

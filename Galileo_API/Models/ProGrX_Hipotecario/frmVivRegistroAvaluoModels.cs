@@ -1,4 +1,6 @@
-﻿namespace Galileo_API.Models.ProGrX_Hipotecario
+﻿using System.Text.Json.Serialization;
+
+namespace Galileo_API.Models.ProGrX_Hipotecario
 {
     public class FrmVivGarantiaAvaluoRegistroRequest
     {
@@ -10,6 +12,7 @@
     {
         public string CEDULA { get; set; } = string.Empty;
         public string NOMBRE { get; set; } = string.Empty;
+        [JsonPropertyName("id_solicitud")]
         public long ID_SOLICITUD { get; set; } = 0;
         public string expediente { get; set; } = string.Empty;
         public string NumeroFinca { get; set; } = string.Empty;
@@ -28,6 +31,15 @@
         public decimal ValorConstruccion { get; set; } = 0;
         public string ObservacionAvaluo { get; set; } = string.Empty;
         public decimal Viaticos { get; set; } = 0;
+        [JsonPropertyName("i_kilometraje")]
+        public decimal I_Kilometraje { get; set; }
+        [JsonPropertyName("i_avaluo")]
+        public decimal I_Avaluo { get; set; }
+        [JsonPropertyName("a_glegales")]
+        public decimal A_GLegales { get; set; }
+        [JsonPropertyName("a_honorarios")]
+        public decimal A_Honorarios { get; set; }
+        public bool ProfesionalCambios { get; set; }
         public bool RegistraCalHonorariosDT { get; set; } = false;
         public string Tipo_Poliza { get; set; } = string.Empty;
     }

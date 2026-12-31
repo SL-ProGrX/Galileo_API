@@ -743,7 +743,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
             return new ErrorDto<string>
             {
                 Code = pass == 1 ? 0 : -1,
-                Description = pass == 1 ? string.Empty : mensaje,
+                Description = pass == 1 ? ObtenerString(valores, "AvisoCargo") : mensaje,
                 Result = pass == 1 ? mensajeExito : mensaje
             };
         }

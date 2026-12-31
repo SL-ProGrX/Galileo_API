@@ -26,7 +26,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             private const string Sql = @"
                 SELECT COD_PARAMETRO, DESCRIPCION, VALOR
                 FROM CRD_PREA_PARAMETROS
-                WHERE COD_PARAMETRO IN ('01','02','07','08','09','13','17','18','19','20','22')";
+                WHERE COD_PARAMETRO IN ('01','02','07','08','09','13','17','18','19','20','22','86')";
 
             private readonly Dictionary<string, IDictionary<string, object>> _porCodigo;
 
@@ -66,6 +66,9 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
 
                 return new ParametrosGlobales(porCodigo);
             }
+
+            public bool AnalisisAutomatico => _porCodigo.TryGetValue("86", out var fila) &&
+                string.Equals(GetString(fila, "VALOR").Trim(), "S", StringComparison.OrdinalIgnoreCase);
 
             public decimal Decimal(string codParametro)
                 => _porCodigo.TryGetValue(codParametro, out var fila) ? GetDecimal(fila, "VALOR") : 0m;

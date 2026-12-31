@@ -228,6 +228,7 @@ namespace Galileo_API.BusinessLogic.ProGrX_Hipotecario
                 {
                     filtro = request.filtro,
                     tipo_profesional = tipo,
+                    excluir_contacto = request.excluir_contacto,
                     first = request.first,
                     rows = request.rows
                 });

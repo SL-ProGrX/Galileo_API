@@ -139,10 +139,9 @@ namespace Galileo_API.Models.ProGrX.Creditos
     {
         [JsonRequired]
         public int operacion { get; set; }
-        [JsonRequired]
-        public bool ind_primera_cuota { get; set; }
-        [JsonRequired]
-        public bool ind_traslado_salario { get; set; }
+        // Un indicador omitido conserva su valor. false significa desmarcarlo.
+        public bool? ind_primera_cuota { get; set; }
+        public bool? ind_traslado_salario { get; set; }
     }
 
     public class CrSeguimientoTramitesFormalizacionResumenRequest

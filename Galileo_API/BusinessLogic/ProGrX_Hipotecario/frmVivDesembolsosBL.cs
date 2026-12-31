@@ -125,7 +125,7 @@ namespace Galileo_API.BusinessLogic.ProGrX_Hipotecario
             return _db.Contactos_Listar(codEmpresa, tipo);
         }
 
-        public ErrorDto<List<DropDownListaGenericaModel>> TiposDesembolso_Listar(int codEmpresa)
+        public ErrorDto<List<ConceptoApiDto>> TiposDesembolso_Listar(int codEmpresa)
         {
             return _db.TiposDesembolso_Listar(codEmpresa);
         }
