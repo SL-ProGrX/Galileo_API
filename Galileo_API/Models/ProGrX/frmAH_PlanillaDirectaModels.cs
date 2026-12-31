@@ -48,9 +48,21 @@ namespace Galileo_API.Models.ProGrX
         public bool? confirmar_coincidencias { get; set; }
     }
 
+    public class FrmAhPlanillaDirectaBitacoraDto
+    {
+        public string documento { get; set; } = string.Empty;
+        public string tipo_aporte { get; set; } = string.Empty;
+        public int? casos { get; set; }
+        public decimal? monto { get; set; }
+        public DateTime? fecha_carga { get; set; }
+        public string? usuario_carga { get; set; }
+        public DateTime? fecha_aplica { get; set; }
+        public string? usuario_aplica { get; set; }
+        public string? notas { get; set; }
+    }
+
     public class FrmAhPlanillaDirectaDuplicadosDto
     {
-        public bool bloqueado { get; set; }
         public bool requiere_confirmacion { get; set; }
         public string mensaje { get; set; } = string.Empty;
         /// <summary>Documentos ya aplicados que se informan en el mensaje.</summary>
