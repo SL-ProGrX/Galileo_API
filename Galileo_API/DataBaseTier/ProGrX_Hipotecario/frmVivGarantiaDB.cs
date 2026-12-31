@@ -563,13 +563,15 @@ ORDER BY DESCRIPCION;";
                         COUNT(1) OVER() AS total
                     FROM ViviendaContactos
                     WHERE TipoProfesional = @tipo_profesional
+                      AND Estado = 'A'
+                      AND (@excluir_contacto IS NULL OR IdContacto <> @excluir_contacto)
                       AND (
                             @filtro = ''
                             OR CONVERT(VARCHAR(30), IdContacto) LIKE '%' + @filtro + '%'
                             OR Identificacion LIKE '%' + @filtro + '%'
                             OR Nombre LIKE '%' + @filtro + '%'
                           )
-                    ORDER BY Nombre
+                    ORDER BY Nombre, IdContacto
                     OFFSET @first ROWS
                     FETCH NEXT @rows ROWS ONLY;";
 
@@ -581,6 +583,7 @@ ORDER BY DESCRIPCION;";
                 {
                     filtro = request.filtro.Trim(),
                     tipo_profesional = request.tipo_profesional.Trim(),
+                    request.excluir_contacto,
                     first = request.first,
                     rows = request.rows <= 0 ? 30 : request.rows
                 }

@@ -423,19 +423,52 @@ namespace Galileo.DataBaseTier.ProGrX.Credito
             public string? ItmX { get; set; }
         }
 
+        private const string SpConsultaIntegradaCreditos = "dbo.spSys_Consulta_Integrada_Creditos";
+
         /// <summary>
-        /// Método para consultar Activos y Cancelados
+        /// Consulta activos y cancelados con los créditos principales en el documento de cada retención.
         /// </summary>
-        /// <param name="CodEmpresa"></param>
-        /// <param name="cedula"></param>
-        /// <param name="sheetName"></param>
-        /// <returns></returns>
         public ErrorDto<List<CrConsultaCrdCreditosData>> CR_ConsultaCrd_Creditos_Obtener(int CodEmpresa, string cedula, string sheetName)
         {
-            return EjecutarStoredProcedureList<CrConsultaCrdCreditosData>(
-                CodEmpresa,
-                "spSys_Consulta_Integrada_Creditos",
-                new { Cedula = cedula, Estado = sheetName });
+            var result = DbHelper.WithConn(CreatePortalDb(), CodEmpresa, connection =>
+                ConsultarCreditosConPolizas(connection, cedula, sheetName));
+            result.Result ??= [];
+            return result;
+        }
+
+        private static List<CrConsultaCrdCreditosData> ConsultarCreditosConPolizas(
+            IDbConnection connection, string cedula, string estado)
+        {
+            // SL-297. El estado filtra la retención, incluso si el crédito principal tiene otro estado.
+            const string sql = $"""
+                EXEC {SpConsultaIntegradaCreditos} @Cedula = @Cedula, @Estado = @Estado;
+
+                SELECT DISTINCT P.ID_SOLICITUD_POLIZA AS Retencion, P.ID_SOLICITUD AS Principal
+                FROM dbo.REG_CREDITOS R
+                INNER JOIN dbo.CRD_OPERACION_POLIZAS P ON P.ID_SOLICITUD_POLIZA = R.ID_SOLICITUD
+                WHERE R.CEDULA = @Cedula AND R.ESTADO = @Estado AND R.ESTADO IN ('A', 'C')
+                  AND P.ID_SOLICITUD_POLIZA > 0 AND P.ID_SOLICITUD > 0
+                  AND P.ID_SOLICITUD <> P.ID_SOLICITUD_POLIZA
+                ORDER BY Retencion, Principal;
+                """;
+
+            var parametros = new DynamicParameters();
+            parametros.Add("Cedula", cedula, DbType.AnsiString, size: 20);
+            parametros.Add("Estado", estado, DbType.AnsiStringFixedLength, size: 1);
+
+            using var datos = connection.QueryMultiple(sql, parametros);
+            var creditos = datos.Read<CrConsultaCrdCreditosData>().AsList();
+            var documentos = datos.Read<(int Retencion, int Principal)>()
+                .GroupBy(v => v.Retencion, v => v.Principal)
+                .ToDictionary(grupo => grupo.Key, grupo => string.Join(", ", grupo));
+
+            foreach (var credito in creditos)
+            {
+                if (documentos.TryGetValue(credito.id_solicitud, out var documento))
+                    credito.nDocumento = documento;
+            }
+
+            return creditos;
         }
 
         /// <summary>

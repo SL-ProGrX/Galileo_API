@@ -54,6 +54,13 @@ namespace Galileo_API.BusinessLogic.ProGrX.Patrimonio
             return _db.Ah_PlanillaDirecta_Inconsistencias_Obtener(codEmpresa, numDoc);
         }
 
+        public ErrorDto<List<FrmAhPlanillaDirectaBitacoraDto>> Ah_PlanillaDirecta_Bitacora_Obtener(
+            int codEmpresa,
+            int proceso)
+        {
+            return _db.Ah_PlanillaDirecta_Bitacora_Obtener(codEmpresa, proceso);
+        }
+
         public ErrorDto<FrmAhPlanillaDirectaDuplicadosDto> Ah_PlanillaDirecta_Duplicados_Validar(
             int codEmpresa,
             FrmAhPlanillaDirectaProcesarRequest request)

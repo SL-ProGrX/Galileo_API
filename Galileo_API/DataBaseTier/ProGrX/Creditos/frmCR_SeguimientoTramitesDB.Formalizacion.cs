@@ -283,23 +283,30 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                 return DbHelper.ErrorResponse("Debe indicar la operación.", -2);
             }
 
+            if (request.ind_primera_cuota is null && request.ind_traslado_salario is null)
+            {
+                return DbHelper.ErrorResponse("Debe indicar al menos una opción de formalización.", -2);
+            }
+
+            // Cada clic modifica solo su columna. Los clientes anteriores envían ambas.
             const string sql = """
-                update reg_creditos
-                set PRIMER_CUOTA = @PrimerCuota,
-                    IND_APLICA_TRASLADO_SALARIO = @TrasladoSalario
-                where id_solicitud = @Operacion;
+                IF @ind_primera_cuota IS NULL
+                    UPDATE dbo.REG_CREDITOS SET IND_APLICA_TRASLADO_SALARIO = @ind_traslado_salario
+                    WHERE ID_SOLICITUD = @operacion;
+                ELSE IF @ind_traslado_salario IS NULL
+                    UPDATE dbo.REG_CREDITOS SET PRIMER_CUOTA = CASE WHEN @ind_primera_cuota = 1 THEN 'S' ELSE 'N' END
+                    WHERE ID_SOLICITUD = @operacion;
+                ELSE
+                    UPDATE dbo.REG_CREDITOS
+                    SET PRIMER_CUOTA = CASE WHEN @ind_primera_cuota = 1 THEN 'S' ELSE 'N' END,
+                        IND_APLICA_TRASLADO_SALARIO = @ind_traslado_salario
+                    WHERE ID_SOLICITUD = @operacion;
+
+                IF @@ROWCOUNT = 0
+                    THROW 50001, N'La operación indicada no existe.', 1;
                 """;
 
-            return DbHelper.ExecuteNonQuery(
-                _portalDb,
-                codEmpresa,
-                sql,
-                new
-                {
-                    PrimerCuota = request.ind_primera_cuota ? "S" : "N",
-                    TrasladoSalario = request.ind_traslado_salario ? 1 : 0,
-                    Operacion = request.operacion
-                });
+            return DbHelper.ExecuteNonQuery(_portalDb, codEmpresa, sql, request);
         }
 
         private static string? Cr_SeguimientoTramites_Formalizacion_Request_Validar(

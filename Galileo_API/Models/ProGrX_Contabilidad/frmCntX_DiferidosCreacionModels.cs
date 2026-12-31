@@ -39,6 +39,7 @@
         public DateTime? fecha { get; set; }
         public int anio { get; set; }
         public int mes { get; set; }
+        public decimal? saldo { get; set; }
     }
 
     public class CntXDiferidosPlantillaData

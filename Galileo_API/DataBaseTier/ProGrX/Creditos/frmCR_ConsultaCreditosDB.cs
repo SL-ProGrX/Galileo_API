@@ -426,7 +426,9 @@ namespace Galileo.DataBaseTier.ProGrX.Credito
             string cedula,
             CrConsultaCrdData persona)
         {
-            var listCredito = CR_ConsultaCrd_Creditos_Obtener(codEmpresa, cedula, "A");
+            // El indicador de mora solo necesita los datos del procedimiento original.
+            var listCredito = EjecutarStoredProcedureList<CrConsultaCrdCreditosData>(
+                codEmpresa, SpConsultaIntegradaCreditos, new { Cedula = cedula, Estado = "A" });
             var credito = (listCredito.Result ?? new List<CrConsultaCrdCreditosData>())
                 .FirstOrDefault(c => c.procesoCod == "J" || (c.moraCuota ?? 0) > 0);
 

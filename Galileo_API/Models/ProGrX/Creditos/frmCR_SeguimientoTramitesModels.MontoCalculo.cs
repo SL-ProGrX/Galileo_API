@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Galileo_API.Models.ProGrX.Creditos
 {
     /// <summary>
-    /// Opciones del combo cboCalculoAdd del formulario VB6.
+    /// Opciones de cálculo del monto en Recepción.
     /// </summary>
     public static class CrSeguimientoTramitesTipoCalculoMonto
     {
@@ -15,6 +15,9 @@ namespace Galileo_API.Models.ProGrX.Creditos
 
         /// <summary>Giro en Cero: el monto resultante cubre solo los rebajos.</summary>
         public const string GiroCero = "Z";
+
+        /// <summary>Monto aprobado para la operación según el estudio de crédito.</summary>
+        public const string MontoAprobado = "A";
     }
 
     public class CrSeguimientoTramitesRecepcionMontoCalcularRequest

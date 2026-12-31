@@ -173,6 +173,21 @@ namespace Galileo.Controllers
             return _bl.Pres_Modelo_Indicadores_Guardar(CodEmpresa, request);
         }
 
+        [HttpGet("Pres_Modelo_NoPresupuestadas_Obtener")]
+        [Authorize]
+        public ErrorDto<List<PresModeloCuentaNoPresupuestada>> Pres_Modelo_NoPresupuestadas_Obtener(int CodEmpresa, [Microsoft.AspNetCore.Mvc.ModelBinding.BindRequired] int CodContab, string CodModelo)
+        {
+            return _bl.Pres_Modelo_NoPresupuestadas_Obtener(CodEmpresa, CodContab, CodModelo);
+        }
+
+        [ValidateAntiForgeryToken]
+        [HttpPost("Pres_Modelo_NoPresupuestadas_Importar")]
+        [Authorize]
+        public ErrorDto Pres_Modelo_NoPresupuestadas_Importar(int CodEmpresa, PresModeloNoPresupuestadasRequest request)
+        {
+            return _bl.Pres_Modelo_NoPresupuestadas_Importar(CodEmpresa, request);
+        }
+
         [ValidateAntiForgeryToken]
         [HttpPost("Pres_Modelo_Copiar")]
         [Authorize]

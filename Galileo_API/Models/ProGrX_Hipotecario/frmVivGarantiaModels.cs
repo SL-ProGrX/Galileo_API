@@ -373,6 +373,7 @@ namespace Galileo_API.Models.ProGrX_Hipotecario
     {
         public string filtro { get; set; } = string.Empty;
         public string tipo_profesional { get; set; } = string.Empty;
+        public long? excluir_contacto { get; set; }
         public int first { get; set; } = 0;
         public int rows { get; set; } = 30;
     }

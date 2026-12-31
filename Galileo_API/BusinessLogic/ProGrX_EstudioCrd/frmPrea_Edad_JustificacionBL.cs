@@ -30,7 +30,7 @@ namespace Galileo_API.BusinessLogic.ProGrX_EstudioCrd
             return _db.Prea_frmPreaEdadJustificacion_Cargar(codEmpresa, request);
         }
 
-        public ErrorDto<FrmPreaEdadJustificacionGuardarResponse> Prea_frmPreaEdadJustificacion_Guardar(
+        public static ErrorDto<FrmPreaEdadJustificacionGuardarResponse> Prea_frmPreaEdadJustificacion_Guardar(
             int codEmpresa,
             FrmPreaEdadJustificacionGuardarRequest request)
         {
@@ -74,7 +74,7 @@ namespace Galileo_API.BusinessLogic.ProGrX_EstudioCrd
                 };
             }
 
-            return _db.Prea_frmPreaEdadJustificacion_Guardar(codEmpresa, request);
+            return FrmPreaEdadJustificacionDB.Prea_frmPreaEdadJustificacion_Guardar(codEmpresa, request);
         }
     }
 }

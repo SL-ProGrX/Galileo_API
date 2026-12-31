@@ -33,7 +33,7 @@ namespace Galileo_API.Controllers.ProGrX_EstudioCrd
             int codEmpresa,
             [FromBody] FrmPreaEdadJustificacionGuardarRequest request)
         {
-            return _bl.Prea_frmPreaEdadJustificacion_Guardar(codEmpresa, request);
+            return FrmPreaEdadJustificacionBL.Prea_frmPreaEdadJustificacion_Guardar(codEmpresa, request);
         }
     }
 }

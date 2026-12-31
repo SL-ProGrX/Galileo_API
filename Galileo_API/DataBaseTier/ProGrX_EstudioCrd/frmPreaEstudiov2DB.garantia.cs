@@ -186,6 +186,34 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             return result;
         }
 
+        private static FrmPreaEstudiov2FondoCalcularResponse ObtenerCalculoFondo(
+            IDbConnection connection, string cedula, string fondo, string? contrato)
+        {
+            var esCambioDeFondo = string.IsNullOrWhiteSpace(contrato);
+            const string sqlFondo = "EXEC spCRDGarantiaFNDCalculo @Cedula, @Fondo";
+            const string sqlContrato = "EXEC spCRDGarantiaFNDCalculo @Cedula, @Fondo, @Contrato";
+            var sql = esCambioDeFondo ? sqlFondo : sqlContrato;
+
+            var response = new FrmPreaEstudiov2FondoCalcularResponse();
+
+            var row = connection.QueryFirstOrDefault(sql, new
+            {
+                Cedula = cedula,
+                Fondo = fondo,
+                Contrato = contrato
+            }) as IDictionary<string, object>;
+            if (row is not null)
+            {
+                var dict = new Dictionary<string, object>(row, StringComparer.OrdinalIgnoreCase);
+                response.monto = GetDecimal(dict, "Disponible");
+                response.aplica_tasa = GetInt(dict, "AplicaTasa") == 1;
+                response.tasa = GetDecimal(dict, "TASA");
+                response.aplica_plazo = GetInt(dict, "AplicaPlazo") == 1;
+                response.plazo = GetInt(dict, "Plazo");
+            }
+            return response;
+        }
+
         /// <summary>
         /// VB6: cboFondo_Click / cboFondoContrato_Click (frmPreaEstudiov2.frm ~línea
         /// 14121-14235). Ambos ejecutan EXEC spCRDGarantiaFNDCalculo '&lt;cedula&gt;','&lt;fondo&gt;'
@@ -212,27 +240,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 var fondo = (request.cod_fondo ?? string.Empty).Trim();
                 var esCambioDeFondo = string.IsNullOrWhiteSpace(request.cod_contrato);
 
-                const string sqlFondo = "EXEC spCRDGarantiaFNDCalculo @Cedula, @Fondo";
-                const string sqlContrato = "EXEC spCRDGarantiaFNDCalculo @Cedula, @Fondo, @Contrato";
-                var sql = esCambioDeFondo ? sqlFondo : sqlContrato;
-
-                var response = new FrmPreaEstudiov2FondoCalcularResponse();
-
-                var row = connection.QueryFirstOrDefault(sql, new
-                {
-                    Cedula = cedula,
-                    Fondo = fondo,
-                    Contrato = request.cod_contrato?.Trim()
-                }) as IDictionary<string, object>;
-                if (row is not null)
-                {
-                    var dict = new Dictionary<string, object>(row, StringComparer.OrdinalIgnoreCase);
-                    response.monto = GetDecimal(dict, "Disponible");
-                    response.aplica_tasa = GetInt(dict, "AplicaTasa") == 1;
-                    response.tasa = GetDecimal(dict, "TASA");
-                    response.aplica_plazo = GetInt(dict, "AplicaPlazo") == 1;
-                    response.plazo = GetInt(dict, "Plazo");
-                }
+                var contrato = request.cod_contrato?.Trim();
+                var contratos = new List<FrmPreaEstudiov2DropdownDto>();
 
                 if (esCambioDeFondo && !string.IsNullOrEmpty(cedula) && !string.IsNullOrEmpty(fondo))
                 {
@@ -245,7 +254,6 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                         where cod_plan = @Fondo and estado = 'A' and cedula = @Cedula";
 
                     var rows = connection.Query(sqlContratos, new { Fondo = fondo, Cedula = cedula });
-                    var contratos = new List<FrmPreaEstudiov2DropdownDto>();
                     foreach (var r in rows)
                     {
                         var d = new Dictionary<string, object>((IDictionary<string, object>)r, StringComparer.OrdinalIgnoreCase);
@@ -263,10 +271,13 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                         });
                     }
 
-                    response.contratos = contratos;
-                    response.cod_contrato_seleccionado = contratos.Count > 0 ? contratos[0].item : string.Empty;
+                    // La primera selección debe consultar el mismo contrato que se muestra en pantalla.
+                    contrato = contratos.FirstOrDefault()?.item;
                 }
 
+                var response = ObtenerCalculoFondo(connection, cedula, fondo, contrato);
+                response.contratos = contratos;
+                if (esCambioDeFondo) response.cod_contrato_seleccionado = contrato ?? string.Empty;
                 result.Result = response;
             }
             catch (Exception ex)

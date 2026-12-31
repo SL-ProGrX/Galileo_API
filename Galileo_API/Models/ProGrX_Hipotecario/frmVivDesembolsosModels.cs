@@ -22,6 +22,7 @@
 
     public class VivDesembolsoHeaderDto
     {
+        public int? id_solicitud { get; set; }
         public string cedula { get; set; } = string.Empty;
         public string nombre { get; set; } = string.Empty;
 
@@ -32,6 +33,11 @@
         public decimal? IntAcumulado { get; set; }
         public decimal? IntSDisponible { get; set; }
         public decimal? GiroMaximo { get; set; }
+        public int? DiasAcumulados { get; set; }
+        public decimal? TasaDiaria { get; set; }
+        public DateTime? FechaCorte { get; set; }
+        public int? DiasActuales { get; set; }
+        public DateTime? FechaUltCorte { get; set; }
 
         public decimal? monto_girado { get; set; }
     }
@@ -84,6 +90,8 @@
 
     public class ActivarDesembolsoPendienteRequestDto
     {
+        public int? operacion { get; set; }
+        public decimal? disponibleOriginal { get; set; }
         public int? contacto { get; set; }
         public int? garantia { get; set; }
         public string tipo { get; set; } = string.Empty;
@@ -122,6 +130,8 @@
 
     public class AgregarPendienteRequestDto
     {
+        public int? operacion { get; set; }
+        public decimal? disponibleOriginal { get; set; }
         public int? contacto { get; set; }
         public int? garantia { get; set; }
         public string tipoDesembolso { get; set; } = string.Empty;
@@ -148,6 +158,7 @@
     {
         public int? codigodesembolso { get; set; }
         public int? numeroOperacion { get; set; }
+        public decimal? disponibleOriginal { get; set; }
         public string registroUsuario { get; set; } = string.Empty;
         public string beneficiario { get; set; } = string.Empty;
 

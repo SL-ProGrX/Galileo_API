@@ -389,6 +389,28 @@ namespace Galileo.DataBaseTier.ProGrX.Fondos
         }
 
         /// <summary>
+        /// Obtener IVA de la multa por retiro, con el mismo cálculo de spFndCalculaGrabadoImpuestoAFondos.
+        /// Devuelve 0 en las bases que no tienen ese procedimiento (no cobran IVA sobre la multa).
+        /// </summary>
+        public ErrorDto<decimal> FND_RetLiq_IVAMulta_Obtener(int CodEmpresa, int Operadora, string Plan, int Contrato, decimal Monto)
+        {
+            const string query = @"
+                SELECT CONVERT(DECIMAL(10, 2), ROUND(
+                           ISNULL(dbo.fxFNDMulta(@Operadora, @Plan, @Contrato, @Monto), 0)
+                           * (CONVERT(DECIMAL(10, 4), RTRIM(VALOR)) / 100), 2))
+                FROM dbo.SIF_PARAMETROS
+                WHERE COD_PARAMETRO = 'IVA'
+                  AND OBJECT_ID('dbo.spFndCalculaGrabadoImpuestoAFondos') IS NOT NULL";
+
+            return DbHelper.ExecuteSingleQuery(
+                new PortalDB(_config),
+                CodEmpresa,
+                query,
+                0m,
+                new { Operadora, Plan, Contrato, Monto });
+        }
+
+        /// <summary>
         /// Obtener datos de renta global
         /// </summary>
         /// <param name="CodEmpresa"></param>
