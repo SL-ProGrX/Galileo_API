@@ -225,22 +225,7 @@ SELECT dbo.fxPat_Planillas_Comprobante(
                             commandTimeout: tiempoEsperaSegundos,
                             commandType: CommandType.Text);
 
-                    // La consulta resuelve las cédulas alternas antes de buscar repetidos.
-                    var cargados = await ConsultarCarga();
-
-                    var omitidos = await conn.ExecuteScalarAsync<int>(
-                        SqlOmitirRepetidos,
-                        Ah_PlanillaDirecta_ParametrosDuplicados(
-                            request.cod_institucion,
-                            request.proceso,
-                            request.tipo_aporte,
-                            request.num_doc,
-                            request.registro_usuario),
-                        transaction: transaction,
-                        commandTimeout: tiempoEsperaSegundos);
-
-                    // Se vuelve a consultar para recalcular el resumen sin lo omitido.
-                    response = (omitidos > 0 ? await ConsultarCarga() : cargados).ToList();
+                    response = (await ConsultarCarga()).ToList();
 
                     await transaction.CommitAsync();
                     return DbHelper.CreateOkResponse(response);
@@ -334,7 +319,7 @@ exec spPAT_PlanillaDirecta_Procesa
 
                 try
                 {
-                    var bloqueo = Ah_PlanillaDirecta_ValidarAntesDeAplicar(conn, transaction, request!);
+                    var (bloqueo, autorizada) = Ah_PlanillaDirecta_ValidarAntesDeAplicar(conn, transaction, request!);
 
                     if (bloqueo != null)
                     {
@@ -366,6 +351,8 @@ exec spPAT_PlanillaDirecta_Procesa
                     {
                         throw new InvalidOperationException("El proceso no devolvió el documento generado.");
                     }
+
+                    Ah_PlanillaDirecta_Bitacora_Registrar(conn, transaction, request, autorizada);
 
                     transaction.Commit();
 

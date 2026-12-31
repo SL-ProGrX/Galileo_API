@@ -8,7 +8,7 @@ using System.Data;
 
 namespace Galileo.DataBaseTier
 {
-    public class FrmPresModeloDb
+    public partial class FrmPresModeloDb
     {
         private readonly IConfiguration _config;
         private readonly PortalDB _portalDb;

@@ -59,6 +59,11 @@ namespace Galileo.BusinessLogic.ProGrX.Fondos
             return _Db.FND_RetLiq_Multa_Obtener(CodEmpresa, Operadora, Plan, Contrato, Monto);
         }
 
+        public ErrorDto<decimal> FND_RetLiq_IVAMulta_Obtener(int CodEmpresa, int Operadora, string Plan, int Contrato, decimal Monto)
+        {
+            return _Db.FND_RetLiq_IVAMulta_Obtener(CodEmpresa, Operadora, Plan, Contrato, Monto);
+        }
+
         public ErrorDto<FndRetLiqRentaGlobalData> FND_RetLiq_RentaGlobal_Obtener(int CodEmpresa, string Cedula, decimal RndRetiro, string Plan)
         {
             return _Db.FND_RetLiq_RentaGlobal_Obtener(CodEmpresa, Cedula, RndRetiro, Plan);
