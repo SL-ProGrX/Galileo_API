@@ -6,6 +6,34 @@ namespace Galileo.Models.PRES
         public string ItmX { get; set; } = string.Empty;
     }
 
+    public class PresModeloCuentaNoPresupuestada
+    {
+        public string cod_cuenta { get; set; } = string.Empty;
+        public string cuenta { get; set; } = string.Empty;
+        public string descripcion { get; set; } = string.Empty;
+        public string cod_unidad { get; set; } = string.Empty;
+        public string unidad { get; set; } = string.Empty;
+        public string cod_centro_costo { get; set; } = string.Empty;
+        public string centro_costo { get; set; } = string.Empty;
+        public decimal monto { get; set; }
+    }
+
+    public class PresModeloCuentaElegida
+    {
+        public string Cod_Cuenta { get; set; } = string.Empty;
+        public string Cod_Unidad { get; set; } = string.Empty;
+        public string Cod_Centro_Costo { get; set; } = string.Empty;
+    }
+
+    public class PresModeloNoPresupuestadasRequest
+    {
+        [System.Text.Json.Serialization.JsonRequired]
+        public int Cod_Contabilidad { get; set; }
+        public string Cod_Modelo { get; set; } = string.Empty;
+        public string Usuario { get; set; } = string.Empty;
+        public List<PresModeloCuentaElegida> Cuentas { get; set; } = new();
+    }
+
     public class PresModeloData
     {
         public string Cod_Modelo { get; set; } = string.Empty;

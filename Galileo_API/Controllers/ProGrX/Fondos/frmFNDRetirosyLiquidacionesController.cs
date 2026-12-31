@@ -82,6 +82,13 @@ namespace Galileo.Controllers.ProGrX.Fondos
         }
 
         [Authorize]
+        [HttpGet("FND_RetLiq_IVAMulta_Obtener")]
+        public ErrorDto<decimal> FND_RetLiq_IVAMulta_Obtener(int CodEmpresa, int Operadora, string Plan, int Contrato, decimal Monto)
+        {
+            return _BL.FND_RetLiq_IVAMulta_Obtener(CodEmpresa, Operadora, Plan, Contrato, Monto);
+        }
+
+        [Authorize]
         [HttpGet("FND_RetLiq_RentaGlobal_Obtener")]
         public ErrorDto<FndRetLiqRentaGlobalData> FND_RetLiq_RentaGlobal_Obtener(int CodEmpresa, string Cedula, decimal RndRetiro, string Plan)
         {

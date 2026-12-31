@@ -118,6 +118,16 @@ namespace Galileo.BusinessLogic
             return _db.Pres_Modelo_Indicadores_Guardar(CodEmpresa, request);
         }
 
+        public ErrorDto<List<PresModeloCuentaNoPresupuestada>> Pres_Modelo_NoPresupuestadas_Obtener(int CodEmpresa, int CodContab, string CodModelo)
+        {
+            return _db.Pres_Modelo_NoPresupuestadas_Obtener(CodEmpresa, CodContab, CodModelo);
+        }
+
+        public ErrorDto Pres_Modelo_NoPresupuestadas_Importar(int CodEmpresa, PresModeloNoPresupuestadasRequest request)
+        {
+            return _db.Pres_Modelo_NoPresupuestadas_Importar(CodEmpresa, request);
+        }
+
         public ErrorDto Pres_Modelo_Copiar(PresModeloCopiar request)
         {
             return _db.Pres_Modelo_Copiar(request);

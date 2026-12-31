@@ -3,6 +3,7 @@ using Galileo.Models.ERROR;
 using Galileo_API.BusinessLogic.ProGrX.Patrimonio;
 using Galileo_API.Models.ProGrX;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Http.Features;
 using System.Text.Json;
 
@@ -104,6 +105,14 @@ namespace Galileo_API.Controllers.ProGrX.Patrimonio
             [FromQuery] string numDoc)
         {
             return _bl.Ah_PlanillaDirecta_Inconsistencias_Obtener(codEmpresa, numDoc);
+        }
+
+        [HttpGet("Ah_PlanillaDirecta_Bitacora_Obtener")]
+        public ActionResult<ErrorDto<List<FrmAhPlanillaDirectaBitacoraDto>>> Ah_PlanillaDirecta_Bitacora_Obtener(
+            [FromQuery] int codEmpresa,
+            [FromQuery, BindRequired] int proceso)
+        {
+            return _bl.Ah_PlanillaDirecta_Bitacora_Obtener(codEmpresa, proceso);
         }
 
         [ValidateAntiForgeryToken]

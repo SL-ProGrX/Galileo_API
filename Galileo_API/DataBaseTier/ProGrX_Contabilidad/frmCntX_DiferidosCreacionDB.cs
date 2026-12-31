@@ -131,16 +131,25 @@ namespace Galileo_API.DataBaseTier.ProGrX_Contabilidad
         {
             const string sql = @"
                 select 
-                    num_asiento,
-                    tipo_asiento,
-                    fecha,
-                    anio,
-                    mes
-                from CntX_Diferido_Historico
-                where cod_DifPlantilla = @CodDifPlantilla
-                  and cod_diferido = @CodDiferido
-                  and cod_contabilidad = @CodConta
-                order by anio, mes;";
+                    H.num_asiento,
+                    H.tipo_asiento,
+                    H.fecha,
+                    H.anio,
+                    H.mes,
+                    -- Saldo tras cada cuota: saldo actual más las cuotas generadas después
+                    cast((P.monto_diferir - P.acumulado)
+                        + (P.monto_diferir / nullif(P.plazo, 0))
+                        * (count(*) over () - row_number() over (order by H.anio, H.mes, H.numero))
+                        as decimal(18, 2)) as saldo
+                from CntX_Diferido_Historico H
+                inner join CntX_diferido_plantilla P
+                    on P.cod_contabilidad = H.cod_contabilidad
+                   and P.cod_diferido = H.cod_diferido
+                   and P.cod_difPlantilla = H.cod_difPlantilla
+                where H.cod_DifPlantilla = @CodDifPlantilla
+                  and H.cod_diferido = @CodDiferido
+                  and H.cod_contabilidad = @CodConta
+                order by H.anio, H.mes, H.numero;";
 
             return DbHelper.ExecuteListQuery<CntXDiferidoHistoricoData>(
                 _portalDb,
