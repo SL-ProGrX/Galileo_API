@@ -12,6 +12,16 @@ namespace Galileo.DataBaseTier
         private const string connectionStringName = "GAConnString";
         private const int LargoMaximoNotas = 1000;
 
+        // La llave 3 incluye la exacta y sus consecutivos de carga múltiple (llave3-2, llave3-3...)
+        private const string ConsultaDocumentosPorLlaves = @"
+            SELECT *
+            FROM GA_Files
+            WHERE Llave_01 = @llave1
+              AND (@llave2 IS NULL OR Llave_02 = @llave2)
+              AND (@llave3 IS NULL
+                   OR ISNULL(Llave_03, '') = @llave3
+                   OR ISNULL(Llave_03, '') LIKE @llave3Consecutivo ESCAPE '\')";
+
         public FrmGaDocumentosDb(IConfiguration config)
         {
             _config = config;
@@ -175,10 +185,8 @@ namespace Galileo.DataBaseTier
             {
                 using (var connection = new SqlConnection(_config.GetConnectionString(connectionStringName)))
                 {
-                    var (condicion, parameters) = CondicionPorLlaves(filtros);
                     resp = connection.Query<DocumentosArchivoDto>(
-                        "SELECT * FROM GA_Files WHERE " + condicion, parameters).ToList();
-
+                        ConsultaDocumentosPorLlaves, ParametrosPorLlaves(filtros)).ToList();
                 }
             }
             catch (Exception ex)
@@ -211,33 +219,19 @@ namespace Galileo.DataBaseTier
         }
 
         /// <summary>
-        /// Condición parametrizada por llaves; solo concatena texto fijo.
+        /// Parámetros de la consulta por llaves; una llave opcional vacía viaja como null y no filtra.
         /// </summary>
-        private static (string Condicion, DynamicParameters Parametros) CondicionPorLlaves(GaDocumento filtros)
+        private static DynamicParameters ParametrosPorLlaves(GaDocumento filtros)
         {
-            var llave2 = NormalizarFiltroOpcional(filtros.llave2);
             var llave3 = NormalizarFiltroOpcional(filtros.llave3);
 
-            var condicion = "Llave_01 = @llave1";
             var parameters = new DynamicParameters();
             parameters.Add("@llave1", NormalizarTexto(filtros.llave1), DbType.String);
+            parameters.Add("@llave2", NormalizarFiltroOpcional(filtros.llave2), DbType.String);
+            parameters.Add("@llave3", llave3, DbType.String);
+            parameters.Add("@llave3Consecutivo", llave3 == null ? null : EscaparLike(llave3) + "-[0-9]%", DbType.String);
 
-            if (llave2 != null)
-            {
-                condicion += " AND Llave_02 = @llave2";
-                parameters.Add("@llave2", llave2, DbType.String);
-            }
-
-            if (llave3 != null)
-            {
-                // Incluye la llave exacta y sus consecutivos de carga múltiple (llave3-2, llave3-3...)
-                condicion += @" AND (ISNULL(Llave_03, '') = @llave3
-                                OR ISNULL(Llave_03, '') LIKE @llave3Consecutivo ESCAPE '\')";
-                parameters.Add("@llave3", llave3, DbType.String);
-                parameters.Add("@llave3Consecutivo", EscaparLike(llave3) + "-[0-9]%", DbType.String);
-            }
-
-            return (condicion, parameters);
+            return parameters;
         }
 
         private static void NormalizarDocumento(DocumentosArchivoDto data)
