@@ -149,7 +149,7 @@ namespace Galileo_API.Controllers.ProGrX.Hipotecario
 
         [Authorize]
         [HttpGet("TiposDesembolso_Listar")]
-        public ErrorDto<List<DropDownListaGenericaModel>> TiposDesembolso_Listar(int codEmpresa)
+        public ErrorDto<List<ConceptoApiDto>> TiposDesembolso_Listar(int codEmpresa)
         {
             return _bl.TiposDesembolso_Listar(codEmpresa);
         }

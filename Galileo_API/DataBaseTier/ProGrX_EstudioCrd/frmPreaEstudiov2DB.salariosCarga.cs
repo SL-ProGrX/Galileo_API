@@ -31,7 +31,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
         private static FrmPreaEstudiov2SalariosDto ConstruirSalarios(
             IDbConnection connection,
             IDictionary<string, object> row,
-            string codPreanalisis)
+            string codPreanalisis,
+            ParametrosGlobales parametros)
         {
             var extrasFijas = GetDecimal(row, "EXTRAS_FIJAS");
             var porcComponenteAdicional = GetDecimal(row, "PORCENTAJE_COMPONENTE_AD");
@@ -47,11 +48,13 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             var tablaSalarios = InicializarTablaSalariosDesdePersona(
                 connection,
                 codPreanalisis,
-                GetString(row, "CEDULA"),
-                detalle.TablaSalarios);
+                row,
+                detalle.TablaSalarios, parametros.AnalisisAutomatico);
 
             return new FrmPreaEstudiov2SalariosDto
             {
+                analisis_automatico = parametros.AnalisisAutomatico,
+                periodos_tres_pagos = parametros.AnalisisAutomatico ? PeriodosTresPagos(connection, codPreanalisis) : [],
                 tipo_salario = GetString(row, "tipo_salario"),
                 corte_colilla = GetDateTime(row, "FECHA_CORTE_COLIILA"), // nombre real en VB6 (con typo)
                 salario_devengado = GetDecimal(row, "SALARIO_DEVENGADO_COLILLA"),
@@ -82,17 +85,23 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
         /// </summary>
         /// <param name="connection">Conexión abierta a la base de datos de la empresa.</param>
         /// <param name="codPreanalisis">Código del expediente que se está cargando.</param>
-        /// <param name="cedula">Identificación usada para consultar el historial salarial.</param>
+        /// <param name="expediente">Datos del expediente y permiso de edición.</param>
         /// <param name="tablaActual">Filas que ya están asociadas al expediente.</param>
+        /// <param name="analisisAutomatico">Conserva incluso un solo mes capturado manualmente.</param>
         /// <returns>Tabla existente o la tabla inicializada desde el historial personal.</returns>
         private static List<FrmPreaEstudiov2SalarioDetalleDto> InicializarTablaSalariosDesdePersona(
             IDbConnection connection,
             string codPreanalisis,
-            string cedula,
-            List<FrmPreaEstudiov2SalarioDetalleDto> tablaActual)
+            IDictionary<string, object> expediente,
+            List<FrmPreaEstudiov2SalarioDetalleDto> tablaActual, bool analisisAutomatico)
         {
+            if (analisisAutomatico && (!GetBool(expediente, "INDICADOR_EDITABLE") ||
+                GetString(expediente, "ESTADO").Trim().ToUpperInvariant() is "A" or "B" or "D"))
+                return tablaActual;
+
+            var cedula = GetString(expediente, "CEDULA");
             // VB6: If gSalarios.MaxRows > 1 Then Exit Sub.
-            if (tablaActual.Count > 1 || string.IsNullOrWhiteSpace(cedula))
+            if (tablaActual.Count > (analisisAutomatico ? 0 : 1) || string.IsNullOrWhiteSpace(cedula))
             {
                 return tablaActual;
             }
@@ -201,7 +210,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 }
 
                 IDictionary<string, object> row = new Dictionary<string, object>(rawRow, StringComparer.OrdinalIgnoreCase);
-                result.Result = ConstruirSalarios(connection, row, expediente);
+                result.Result = ConstruirSalarios(connection, row, expediente, ParametrosGlobales.Leer(connection));
             }
             catch (Exception ex)
             {
@@ -268,8 +277,8 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             }
 
             var tabla = InicializarTablaSalariosDesdePersona(
-                connection, expediente, GetString(row, "CEDULA"),
-                ObtenerTablaSalarios(connection, expediente));
+                connection, expediente, row,
+                ObtenerTablaSalarios(connection, expediente), ParametrosGlobales.Leer(connection).AnalisisAutomatico);
             var respuesta = new FrmPreaEstudiov2SalariosDto
             {
                 tipo_salario = tipo,

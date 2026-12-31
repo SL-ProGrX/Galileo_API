@@ -116,16 +116,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     GetDateTime(row, "fecha_nacimiento"),
                     codPreanalisis);
 
-                // El total persistido puede diferir del devuelto por spCRDPreaCreditosTransito.
-                var porCobrar = GetDecimal(row, "CRD_TRANSITO_XCOBRAR");
-                var fianzas = connection.QuerySingleOrDefault<(decimal Monto, decimal Cuotas)>(
-                    @"SELECT ISNULL(P.MONTO_FIANZA_CRUZADA, 0),
-                             ISNULL((SELECT SUM(T.CUOTA)
-                                     FROM dbo.CRD_PREA_DETALLE_CUOTAS_EN_TRANSITO T
-                                     WHERE T.COD_PREANALISIS = P.COD_PREANALISIS AND T.ESTADO = 'A'), 0)
-                      FROM dbo.CRD_PREA_PREANALISIS P
-                      WHERE P.COD_PREANALISIS = @CodPreanalisis",
-                    new { CodPreanalisis = codPreanalisis });
+                var transito = CuotasTransitoDB.Consultar(connection, codPreanalisis);
 
                 var lineaActual = GetString(row, "Cod_Linea");
                 // '09' -> GlobalPorcFRAPFAP, '13' -> GlobalPorcPSD (mPreAnalisis.bas,
@@ -136,32 +127,15 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                     ? GetDecimal(row, "PTS_EXTRA_FRAP")
                     : GetDecimal(row, "PTS_EXTRA_FAP");
                 var credito = ConstruirCredito(row, datosPersona.FrecuenciaPago);
-                if (!string.IsNullOrWhiteSpace(credito.garantia_fondo))
-                {
-                    var contrato = row.ContainsKey("GARANTIA_FND_CONTRATO")
-                        ? GetInt(row, "GARANTIA_FND_CONTRATO")
-                        : connection.QueryFirstOrDefault<int?>(
-                            @"SELECT GARANTIA_FND_CONTRATO
-                              FROM dbo.CRD_PREA_PREANALISIS
-                              WHERE COD_PREANALISIS = @CodPreanalisis",
-                            new { CodPreanalisis = codPreanalisis }) ?? 0;
-
-                    if (contrato > 0)
-                    {
-                        credito.contrato = contrato.ToString();
-                    }
-                }
+                CargarContratoFondo(connection, codPreanalisis, row, credito);
                 var edadPlazo = CalcularEdadPlazo(
                     new EdadPlazoDatos(
                         GetDateTime(row, "fecha_nacimiento"),
                         GetDateTime(row, "FECHA_CREACION") ?? ObtenerFechaServidor(connection),
                         GetString(row, "sexo"),
-                        credito.plazo),
-                    new EdadPlazoReglas(
-                        parametros.Entero("01"),
-                        parametros.Entero("02"),
-                        datosPersona.EdadAplica,
-                        datosPersona.EdadJustificacion));
+                        credito.plazo,
+                        credito.garantia),
+                    new EdadPensionPreanalisis(parametros.Entero("01"), parametros.Entero("02")));
                 var esExpedientePrincipal = EsExpedientePrincipal(codPreanalisis);
                 var psd = CalcularPsd(credito.monto, porcPsd, esExpedientePrincipal);
                 var montoGirar = CalcularMontoGirar(
@@ -210,7 +184,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                         registro_fecha = GetDateTime(row, "FECHA_CREACION"),
                     },
                     credito = credito,
-                    salarios = ConstruirSalarios(connection, row, codPreanalisis),
+                    salarios = ConstruirSalarios(connection, row, codPreanalisis, parametros),
                     resumen = new FrmPreaEstudiov2ResumenDto
                     {
                         salario_real = GetDecimal(row, "SALARIO_REAL"),
@@ -228,13 +202,14 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                         aplica_carga_frap = GetDecimal(row, "CARGA_FRAP") > 0m,
                         porc_sobre_salario = GetDecimal(row, "PORCENTAJE_LIBRE"),
                         deducciones = GetDecimal(row, "DEDUCCIONES"),
-                        creditos_cancelados = GetDecimal(row, "CRD_TRANSITO_CANCELADOS"),
-                        creditos_por_cobrar = porCobrar,
-                        monto_fianza_cruzada = fianzas.Monto,
-                        incluye_fianzas_cruzadas = fianzas.Monto > 0 && porCobrar == fianzas.Cuotas + fianzas.Monto,
+                        creditos_cancelados = transito.Cancelados,
+                        creditos_por_cobrar = transito.PorCobrar,
+                        monto_fianza_cruzada = transito.Fianza,
+                        incluye_fianzas_cruzadas = transito.IncluyeFianzas,
                         salario_liquido = GetDecimal(row, "SALARIO_LIQUIDO"),
                         refundiciones = GetDecimal(row, "REFUNDICIONES"),
                         refundiciones_cuota = GetDecimal(row, "REFUNDICIONES_CUOTA"),
+                        refundiciones_mora = GetDecimal(row, "REFUNDICIONES_MORA"),
                         desembolsos = GetDecimal(row, "DESEMBOLSOS"),
                         desembolsos_cuota = GetDecimal(row, "DESEMBOLSOS_CUOTA"),
                         total_liquido_persona = GetDecimal(row, "LIQUIDO_TOTAL"),
@@ -244,8 +219,9 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                         intereses = GetDecimal(row, "Monto_Interes"),
                         psd = psd,
                         monto_girar = montoGirar,
-                        // VB6 (frmPreaEstudiov2.frm ~10120): Abs(Cuota - (REFUNDICIONES_CUOTA + DESEMBOLSOS_CUOTA))
-                        diferencia_cuota = Math.Abs(GetDecimal(row, "Cuota") - (GetDecimal(row, "REFUNDICIONES_CUOTA") + GetDecimal(row, "DESEMBOLSOS_CUOTA"))),
+                        diferencia_cuota = Math.Abs(CuotasTransitoDB.Diferencia(
+                            GetDecimal(row, "Cuota"), GetDecimal(row, "REFUNDICIONES_CUOTA"),
+                            GetDecimal(row, "DESEMBOLSOS_CUOTA"), transito.Cancelados)),
                         salario_minimo_estudio = GetDecimal(row, "SALARIO_USURA"),
                         salario_normativa_estudio = GetDecimal(row, "SALARIO_NORMATIVA"),
                         liquidez_sin_fianzas = GetDecimal(row, "LIQUIDEZ_SIMPLE"),
@@ -284,21 +260,26 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 result.Result.edad_maxima_hombres = parametros.Entero("01");
                 result.Result.edad_maxima_mujeres = parametros.Entero("02");
 
-                // Tasa configurada de la línea para el monto cargado: tope de la tasa en Angular.
-                result.Result.catalogos.tasa_linea = ObtenerTasaLinea(connection, credito);
-
                 // VB6 recarga cboSubExpediente dentro de la misma carga; se devuelve aquí
                 // para que Angular no necesite una segunda llamada HTTP.
-                result.Result.sub_expedientes = ObtenerSubExpedientes(
-                    connection,
-                    ObtenerExpedientePadre(codPreanalisis));
-
-                // Hay datos históricos donde NSUB_EXP quedó en 0 aunque ya existen
-                // hijos. La pantalla debe reflejar como mínimo la cantidad real
-                // registrada, no un valor inconsistente.
-                result.Result.credito.fiadores = Math.Max(
-                    result.Result.credito.fiadores,
-                    result.Result.sub_expedientes.Count);
+                var maestro = ObtenerExpedientePadre(codPreanalisis);
+                result.Result.sub_expedientes = ObtenerSubExpedientes(connection, maestro);
+                var titular = esExpedientePrincipal ? row : ConsultarTitular(connection, maestro);
+                CargarLimitesCredito(connection, result.Result, titular, parametros);
+                if (esExpedientePrincipal)
+                {
+                    credito.fiadores = Math.Max(credito.fiadores, result.Result.sub_expedientes.Count);
+                }
+                else
+                {
+                    // El dato del secundario puede estar en cero aunque el maestro tenga varios fiadores.
+                    var cantidad = titular == null ? result.Result.sub_expedientes.Count : GetInt(titular, "Fiadores");
+                    credito.fiadores = Math.Max(1, cantidad);
+                    var salarios = result.Result.salarios;
+                    LiquidezFiador.Aplicar(result.Result.resumen, credito.fiadores, credito.compromiso,
+                        salarios.salario_mensual, salarios.componentes_adicionales,
+                        salarios.ingreso_privado, salarios.ingreso_privado_porc);
+                }
             }
             catch (Exception ex)
             {
@@ -308,6 +289,28 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             }
 
             return result;
+        }
+
+        private static void CargarContratoFondo(
+            IDbConnection connection,
+            string codPreanalisis,
+            IDictionary<string, object> row,
+            FrmPreaEstudiov2CreditoDto credito)
+        {
+            if (string.IsNullOrWhiteSpace(credito.garantia_fondo))
+                return;
+
+            const string columna = "GARANTIA_FND_CONTRATO";
+            var contrato = row.ContainsKey(columna)
+                ? GetInt(row, columna)
+                : connection.QueryFirstOrDefault<int?>(
+                    @"SELECT GARANTIA_FND_CONTRATO
+                      FROM dbo.CRD_PREA_PREANALISIS
+                      WHERE COD_PREANALISIS = @CodPreanalisis",
+                    new { CodPreanalisis = codPreanalisis }) ?? 0;
+
+            if (contrato > 0)
+                credito.contrato = contrato.ToString();
         }
 
         /// <summary>
@@ -366,17 +369,12 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             DateTime? FechaNacimiento,
             DateTime FechaReferencia,
             string Sexo,
-            int Plazo);
-
-        private readonly record struct EdadPlazoReglas(
-            int EdadMaximaHombres,
-            int EdadMaximaMujeres,
-            int EdadAplica,
-            string EdadJustificacion);
+            int Plazo,
+            string Garantia = "");
 
         private static EdadPlazoResultado CalcularEdadPlazo(
             EdadPlazoDatos datos,
-            EdadPlazoReglas reglas)
+            EdadPensionPreanalisis reglas)
         {
             if (!datos.FechaNacimiento.HasValue)
             {
@@ -396,25 +394,17 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             var anios = mesesOri / 12;
             var meses = mesesOri - (anios * 12);
             var dias = (referencia - fechaMasMeses.Date).Days;
-            var edadDecimal = anios + (meses / 12m);
-            var edadMax = string.Equals((datos.Sexo ?? string.Empty).Trim(), "F", StringComparison.OrdinalIgnoreCase)
-                ? reglas.EdadMaximaMujeres
-                : reglas.EdadMaximaHombres;
-            var plazoMaximo = edadMax > 0
-                ? Convert.ToInt32((edadMax - edadDecimal) * 12m)
-                : 0;
-            // PlazoMaximo es el máximo permitido sin justificación. El valor
-            // exacto es válido; solo se considera excedido cuando lo supera.
-            var excede = plazoMaximo > 0 && datos.Plazo > plazoMaximo;
-            var justificada = reglas.EdadAplica == 1 && !string.IsNullOrWhiteSpace(reglas.EdadJustificacion);
+            var plazoMaximo = reglas.MesesDisponibles(nacimiento, referencia, datos.Sexo);
+            var excede = !EdadPensionPreanalisis.Exenta(datos.Garantia) && plazoMaximo.HasValue
+                && (plazoMaximo == 0 || datos.Plazo > plazoMaximo.Value);
 
             return new EdadPlazoResultado(
                 anios,
                 meses,
                 dias,
                 FormatearEdad(anios, meses, dias),
-                plazoMaximo,
-                excede && !justificada);
+                plazoMaximo ?? 0,
+                excede);
         }
 
         private static string FormatearEdad(int anios, int meses, int dias)
@@ -604,6 +594,12 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             }
         }
 
+        private const string SqlGarantiasLinea = @"SELECT rtrim(T.Garantia) AS item, rtrim(T.descripcion) AS descripcion, rtrim(T.Formulario) AS formulario,
+                                   CASE WHEN T.MAXIMOS_UTILIZA = 1 THEN T.MAXIMOS_MONTO END AS monto_maximo
+                            FROM crd_catalogo_garantias C
+                            INNER JOIN crd_garantia_tipos T ON C.garantia = T.garantia
+                            WHERE C.codigo = @Linea";
+
         /// <summary>
         /// Destino y Garantía en cascada por línea de crédito. VB6:
         ///   sbSTCargaCboDestinos (mValidacion.bas ~275): catalogo_destinos D
@@ -638,11 +634,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             List<FrmPreaEstudiov2DropdownDto> garantias;
             try
             {
-                const string sql = @"SELECT T.Garantia AS item, rtrim(T.descripcion) AS descripcion, rtrim(T.Formulario) AS formulario
-                            FROM crd_catalogo_garantias C
-                            INNER JOIN crd_garantia_tipos T ON C.garantia = T.garantia
-                            WHERE C.codigo = @Linea";
-                garantias = connection.Query<FrmPreaEstudiov2DropdownDto>(sql, new { Linea = lineaParam }).ToList();
+                garantias = connection.Query<FrmPreaEstudiov2DropdownDto>(SqlGarantiasLinea, new { Linea = lineaParam }).ToList();
             }
             catch
             {
@@ -670,29 +662,13 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
         }
 
         /// <summary>
-        /// Topes de la línea según su parametrización (pantalla de rangos del catálogo):
-        ///   monto máximo = MAX(hasta) de Rangos (rangos por monto).
-        ///   plazo máximo = MAX(hasta) de Rangos_plazo (tasas por plazo).
-        /// Angular los usa para no permitir capturar un monto o plazo superior al tope.
-        /// Si la consulta falla, devuelve 0 (sin tope) para no bloquear la pantalla.
+        /// RANGOS define el monto y el plazo por tramo. RANGOS_PLAZO define tasas.
         /// </summary>
-        private static (decimal montoMaximo, decimal plazoMaximo) ObtenerTopesLinea(IDbConnection connection, string linea)
+        private static (decimal montoMaximo, int plazoMaximo) ObtenerTopesLinea(IDbConnection connection, string linea)
         {
-            var lineaParam = string.IsNullOrWhiteSpace(linea) ? "-1" : linea.Trim();
-            try
-            {
-                var montoMaximo = connection.QueryFirstOrDefault<decimal?>(
-                    "SELECT ISNULL(MAX(hasta), 0) FROM Rangos WHERE codigo = @Linea",
-                    new { Linea = lineaParam }) ?? 0m;
-                var plazoMaximo = connection.QueryFirstOrDefault<decimal?>(
-                    "SELECT ISNULL(MAX(hasta), 0) FROM Rangos_plazo WHERE codigo = @Linea",
-                    new { Linea = lineaParam }) ?? 0m;
-                return (montoMaximo, plazoMaximo);
-            }
-            catch (Exception)
-            {
-                return (0m, 0m);
-            }
+            const string sql = @"SELECT ISNULL(MAX(HASTA), 0), ISNULL(MAX(PLAZO), 0)
+                                 FROM dbo.RANGOS WHERE CODIGO = @Linea";
+            return connection.QuerySingle<(decimal, int)>(sql, new { Linea = linea.Trim() });
         }
 
         /// <summary>
@@ -713,13 +689,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             try
             {
                 using var connection = _portalDb.CreateConnection(codEmpresa);
-                var (destinos, garantias, cph) = ObtenerDestinosGarantias(connection, linea);
-                var (montoMaximo, plazoMaximo) = ObtenerTopesLinea(connection, linea);
-                result.Result.destinos = destinos;
-                result.Result.garantias = garantias;
-                result.Result.cph = cph;
-                result.Result.monto_maximo = montoMaximo;
-                result.Result.plazo_maximo = plazoMaximo;
+                result.Result = ObtenerDestinosGarantiasResponse(connection, linea);
             }
             catch (Exception ex)
             {
@@ -838,6 +808,28 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             var valor = (codPreanalisis ?? string.Empty).Trim();
             var idx = valor.IndexOf('-', StringComparison.Ordinal);
             return idx > -1 ? valor[..idx] : valor;
+        }
+
+        // sbTraerNumFiadores lee el maestro, incluso al capturar el primer fiador.
+        // Conservar el mínimo histórico de hijos registrados si NSUB_EXP está desactualizado.
+        private const string SqlSeleccionFiadores = @"
+            SELECT CASE WHEN M.NSUB_EXP > H.Registrados THEN M.NSUB_EXP ELSE H.Registrados END AS Fiadores";
+        private const string SqlDesdeMaestro = @"
+            FROM dbo.CRD_PREA_PREANALISIS M
+            CROSS APPLY (SELECT COUNT(*) AS Registrados FROM dbo.CRD_PREA_PREANALISIS S
+                         WHERE S.COD_PREANALISIS_REF = M.COD_PREANALISIS AND S.TIPO_PREANALISIS = 'S') H
+            WHERE M.COD_PREANALISIS = @Maestro";
+        private const string SqlCantidadFiadoresMaestro = SqlSeleccionFiadores + SqlDesdeMaestro;
+
+        // El máximo del subexpediente depende de las condiciones del titular, incluso si eligió un plazo menor.
+        private static IDictionary<string, object>? ConsultarTitular(IDbConnection connection, string maestro)
+        {
+            const string sql = SqlSeleccionFiadores + @",
+                M.CEDULA, M.SEXO, M.FECHA_NACIMIENTO, M.FECHA_CREACION, M.ESTADO,
+                M.COD_LINEA, M.COD_DESTINO, M.GARANTIA, M.GARANTIA_FND, M.GARANTIA_FND_CONTRATO,
+                M.MONTO, M.PLAZO" + SqlDesdeMaestro;
+            var fila = connection.QuerySingleOrDefault(sql, new { Maestro = maestro }) as IDictionary<string, object>;
+            return fila == null ? null : new Dictionary<string, object>(fila, StringComparer.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -1102,7 +1094,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 var salario0 = GetDecimal(dict, "Salario0");
                 var montoCa = GetDecimal(dict, "Monto_CA");
 
-                if (salario1 + salario0 + montoCa <= 0)
+                if (salario1 + salario0 + montoCa <= 0 && !GetBool(dict, "FilaAnalisis"))
                 {
                     continue;
                 }
@@ -1110,11 +1102,15 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
                 lista.Add(new FrmPreaEstudiov2SalarioDetalleDto
                 {
                     orden = GetInt(dict, "Orden"),
-                    fecha = GetDateTime(dict, "Fecha1"),
+                    fecha = GetDateTime(dict, "Fecha1") ?? (GetBool(dict, "FilaAnalisis") ? GetDateTime(dict, "Fecha0") : null),
                     salario_s = salario1,
                     mes = GetInt(dict, "Mes1"),
                     salario_rh = salario0,
                     ca = montoCa,
+                    tres_pagos = dict.TryGetValue("TRES_PAGOS", out var tres) && tres is not null and not DBNull
+                        ? GetBool(dict, "TRES_PAGOS") : null,
+                    monto_aguinaldo_escolar = GetDecimal(dict, "MONTO_AGUINALDO_ESCOLAR"),
+                    ind_justificacion = GetBool(dict, "IND_JUSTIFICACION"),
                 });
             }
 
@@ -1366,6 +1362,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
 
             // Se resuelve desde el snapshot de CRD_PREA_PARAMETROS que ya trajo Cargar,
             // en lugar de repetir la consulta a la misma tabla.
+            catalogos.analisis_automatico = parametros.AnalisisAutomatico;
             catalogos.componentes_adicionales = parametros.ComponentesAdicionales("18", "19", "20");
 
             // GlobalEdadMaximaPermitidaHombre/Mujeres (CRD_PREA_PARAMETROS '01'/'02').

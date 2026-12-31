@@ -55,6 +55,12 @@ namespace Galileo_API.Controllers.ProGrX_EstudioCrd
             return _bl.Prea_frmPreaEstudiov2_Borrar(codEmpresa, codPreanalisis, codPreanalisisRef);
         }
 
+        [ValidateAntiForgeryToken]
+        [HttpPost("Prea_frmPreaEstudiov2_AnalisisSalarios")]
+        public ErrorDto<AnalisisSalariosDto> Prea_frmPreaEstudiov2_AnalisisSalarios(
+            int codEmpresa, [FromBody] AnalisisSalariosRequest request)
+            => _bl.Prea_frmPreaEstudiov2_AnalisisSalarios(codEmpresa, request);
+
         /// <summary>
         /// Guarda la grilla "Tabla de Salarios" (sbSalarios_Guardar en VB6).
         /// </summary>
@@ -245,6 +251,15 @@ namespace Galileo_API.Controllers.ProGrX_EstudioCrd
             [FromQuery] string expedientePadre)
         {
             return _bl.Prea_frmPreaEstudiov2_SubExpedientes_Consultar(codEmpresa, expedientePadre);
+        }
+
+        /// <summary>Datos individuales de los avalistas registrados en el estudio.</summary>
+        [HttpGet("Prea_frmPreaEstudiov2_Avalistas_Consultar")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public ErrorDto<List<FrmPreaEstudiov2AvalistaDto>> Prea_frmPreaEstudiov2_Avalistas_Consultar(
+            int codEmpresa, [FromQuery] string expedientePadre)
+        {
+            return _bl.Prea_frmPreaEstudiov2_Avalistas_Consultar(codEmpresa, expedientePadre);
         }
 
         /// <summary>

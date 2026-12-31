@@ -242,19 +242,20 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                 };
             }
 
-            var plazoCatalogo = Convert.ToInt32(
-                FxCatalogoRango(codEmpresa, codigo, monto, "P", destino, garantia));
-            var plazoBonificado = FxPlazoBonificado(codEmpresa, cedula, garantia);
-
-            return new ErrorDto<CrCalculoOperacionRangosData>
+            try
             {
-                Code = 0,
-                Result = new CrCalculoOperacionRangosData
+                using var connection = _portalDb.CreateConnection(codEmpresa);
+                var rango = RangoCredito.Consultar(connection, codigo, monto, destino, garantia, cedula);
+                return DbHelper.CreateOkResponse(new CrCalculoOperacionRangosData
                 {
-                    plazo = plazoBonificado > 0 ? plazoBonificado : plazoCatalogo,
-                    tasa = FxCatalogoRango(codEmpresa, codigo, monto, "I", destino, garantia)
-                }
-            };
+                    plazo = rango.PlazoMaximo(esNuevo: true),
+                    tasa = rango.Tasa
+                });
+            }
+            catch (Exception ex)
+            {
+                return DbHelper.CreateErrorResponse<CrCalculoOperacionRangosData>(ex.Message);
+            }
         }
 
         /// <summary>
@@ -688,57 +689,6 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                 });
 
             return resp.Result?.FirstOrDefault()?.disponible ?? 0;
-        }
-
-        /// <summary>
-        /// Obtiene el rango de linea segun monto.
-        /// </summary>
-        /// <param name="codEmpresa"></param>
-        /// <param name="codigo"></param>
-        /// <param name="monto"></param>
-        /// <param name="tipo"></param>
-        /// <returns></returns>
-        private decimal FxCatalogoRango(int codEmpresa, string codigo, decimal monto, string tipo, string destino, string garantia)
-        {
-            const string sql = @"select dbo.fxCrdCatalogoRango(@Codigo,@Monto,@Tipo,@Destino,@Garantia) as resultado;";
-
-            return DbHelper.ExecuteSingleQuery<decimal>(
-                _portalDb,
-                codEmpresa,
-                sql,
-                0,
-                new
-                {
-                    Codigo = codigo,
-                    Monto = monto,
-                    Tipo = tipo,
-                    Destino = destino ?? string.Empty,
-                    Garantia = garantia ?? string.Empty
-                }).Result;
-        }
-
-        /// <summary>
-        /// Obtiene el plazo especial definido para la membresía y garantía.
-        /// Si no existe bonificación, se conserva el plazo base del catálogo.
-        /// </summary>
-        private int FxPlazoBonificado(int codEmpresa, string cedula, string garantia)
-        {
-            if (string.IsNullOrWhiteSpace(cedula) || string.IsNullOrWhiteSpace(garantia))
-            {
-                return 0;
-            }
-
-            const string sql = @"select coalesce(dbo.fxCrdPlazoBonifica(@Cedula,@Garantia),0) as resultado;";
-            return DbHelper.ExecuteSingleQuery<int>(
-                _portalDb,
-                codEmpresa,
-                sql,
-                0,
-                new
-                {
-                    Cedula = cedula.Trim(),
-                    Garantia = garantia.Trim()
-                }).Result;
         }
 
         /// <summary>

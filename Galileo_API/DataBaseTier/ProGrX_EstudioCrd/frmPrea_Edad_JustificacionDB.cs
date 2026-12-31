@@ -61,54 +61,12 @@ WHERE COD_PREANALISIS = @cod_preanalisis;";
         }
 
         /// <summary>
-        /// Guarda la justificación de incumplimiento de edad de pensión y la cantidad
-        /// de cuotas definida para el expediente.
+        /// Se conserva el contrato para clientes anteriores y la consulta del historial.
         /// </summary>
-        public ErrorDto<FrmPreaEdadJustificacionGuardarResponse> Prea_frmPreaEdadJustificacion_Guardar(
+        public static ErrorDto<FrmPreaEdadJustificacionGuardarResponse> Prea_frmPreaEdadJustificacion_Guardar(
             int codEmpresa,
-            FrmPreaEdadJustificacionGuardarRequest request)
-        {
-            try
-            {
-                using var connection = _portalDb.CreateConnection(codEmpresa);
-                connection.Open();
-
-                const string sql = @"
-EXEC spCrdPreaGuardaJustificacionEdadPension
-    @cod_preanalisis,
-    @edad_aplica,
-    @edad_justificacion,
-    @edad_cuotas,
-    @usuario;";
-
-                connection.Execute(
-                    sql,
-                    new
-                    {
-                        cod_preanalisis = request.cod_preanalisis.Trim(),
-                        edad_aplica = request.edad_aplica,
-                        edad_justificacion = request.edad_justificacion.Trim(),
-                        edad_cuotas = request.edad_cuotas,
-                        usuario = request.usuario.Trim()
-                    },
-                    commandType: CommandType.Text
-                );
-
-                var result = new FrmPreaEdadJustificacionGuardarResponse
-                {
-                    cod_preanalisis = request.cod_preanalisis.Trim(),
-                    edad_aplica = request.edad_aplica,
-                    edad_justificacion = request.edad_justificacion.Trim(),
-                    edad_cuotas = request.edad_cuotas,
-                    mensaje = "Se ha realizado la acción correctamente."
-                };
-
-                return DbHelper.CreateOkResponse<FrmPreaEdadJustificacionGuardarResponse>(result);
-            }
-            catch (Exception ex)
-            {
-                return DbHelper.CreateErrorResponse<FrmPreaEdadJustificacionGuardarResponse>(ex.Message);
-            }
-        }
+            FrmPreaEdadJustificacionGuardarRequest request) =>
+            DbHelper.CreateErrorResponse<FrmPreaEdadJustificacionGuardarResponse>(
+                "La edad de pensión se valida automáticamente. No se permiten justificaciones.");
     }
 }

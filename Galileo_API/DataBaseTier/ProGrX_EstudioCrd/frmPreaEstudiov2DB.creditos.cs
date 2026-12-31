@@ -1,7 +1,6 @@
 using Dapper;
 using Galileo.Models.ERROR;
 using Galileo_API.Models.ProGrX_EstudioCrd;
-using System.Data;
 
 namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
 {
@@ -9,10 +8,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
     {
         /// <summary>
         /// Consulta los créditos en tránsito del expediente (cancelados y por cobrar).
-        /// Fiel a VB6 sbCreditosTransito_Load (frmPreaEstudiov2.frm línea ~17171):
-        /// SELECT id_solicitud, detalle, cuota FROM CRD_PREA_DETALLE_CUOTAS_EN_TRANSITO
-        /// WHERE estado = &lt;tipo&gt; AND cod_PreAnalisis = &lt;expediente&gt;
-        /// tipo 'C' = Cancelados (gCuotasCancela), tipo 'A' = Por Cobrar (gCuotasCobrar).
+        /// Usa la misma vista previa que Resumen sin guardar el expediente.
         /// </summary>
         public ErrorDto<FrmPreaEstudiov2CreditosResponse> Prea_frmPreaEstudiov2_Creditos_Consultar(
             int codEmpresa,
@@ -29,16 +25,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             {
                 using var connection = _portalDb.CreateConnection(codEmpresa);
 
-                var cancelados = ConsultarCuotasTransito(connection, cod_preanalisis, "C");
-                var porCobrar = ConsultarCuotasTransito(connection, cod_preanalisis, "A");
-
-                result.Result = new FrmPreaEstudiov2CreditosResponse
-                {
-                    cancelados = cancelados,
-                    por_cobrar = porCobrar,
-                    total_cancelados = cancelados.Sum(c => c.cuota),
-                    total_por_cobrar = porCobrar.Sum(c => c.cuota)
-                };
+                result.Result = CuotasTransitoDB.Consultar(connection, cod_preanalisis).Detalle;
             }
             catch (Exception ex)
             {
@@ -48,23 +35,6 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             }
 
             return result;
-        }
-
-        private static List<FrmPreaEstudiov2CreditoTransitoDto> ConsultarCuotasTransito(
-            IDbConnection connection,
-            string cod_preanalisis,
-            string tipo)
-        {
-            var parameters = new DynamicParameters();
-            parameters.Add("@Estado", tipo, DbType.String);
-            parameters.Add("@Expediente", cod_preanalisis.Trim(), DbType.String);
-
-            return connection.Query<FrmPreaEstudiov2CreditoTransitoDto>(
-                "select id_solicitud, detalle, cuota from CRD_PREA_DETALLE_CUOTAS_EN_TRANSITO" +
-                " where estado = @Estado and cod_PreAnalisis = @Expediente",
-                parameters,
-                commandType: CommandType.Text
-            ).ToList();
         }
 
         /// <summary>
@@ -103,9 +73,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
         }
 
         /// <summary>
-        /// Elimina TODAS las cuotas en tránsito del tipo indicado (no una fila individual).
-        /// Fiel a VB6 sbCreditos_Cuotas_Borrar (frmPreaEstudiov2.frm línea ~15593):
-        /// exec spCrdPreaEliminarCreditosCuotasCxC '&lt;expediente&gt;', '&lt;tipo&gt;'
+        /// Elimina las cuotas manuales del tipo indicado.
         /// </summary>
         public ErrorDto<FrmPreaEstudiov2CreditosResponse> Prea_frmPreaEstudiov2_Creditos_Borrar(
             int codEmpresa,
@@ -115,8 +83,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             {
                 using var connection = _portalDb.CreateConnection(codEmpresa);
 
-                const string sql = "EXEC spCrdPreaEliminarCreditosCuotasCxC @Expediente, @Tipo";
-                connection.Execute(sql, new { Expediente = request.cod_preanalisis.Trim(), request.tipo });
+                CuotasTransitoDB.Eliminar(connection, request.cod_preanalisis, request.tipo, null);
             }
             catch (Exception ex)
             {
@@ -144,13 +111,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_EstudioCrd
             {
                 using var connection = _portalDb.CreateConnection(codEmpresa);
 
-                const string sql = "delete from CRD_PREA_DETALLE_CUOTAS_EN_TRANSITO" +
-                                   " where id_solicitud = @IdSolicitud and cod_PreAnalisis = @Expediente";
-                connection.Execute(sql, new
-                {
-                    IdSolicitud = request.id_solicitud,
-                    Expediente = request.cod_preanalisis.Trim()
-                });
+                CuotasTransitoDB.Eliminar(connection, request.cod_preanalisis, null, request.id_solicitud);
             }
             catch (Exception ex)
             {

@@ -9,11 +9,10 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
     public partial class FrmCrSeguimientoTramitesDb
     {
         /// <summary>Pasadas de acercamiento del ciclo de imgMonto_Click del VB6.</summary>
-        private const int CrSeguimientoTramitesAcercamientos = 5;
+        private const int CrSeguimientoTramitesAcercamientos = 10;
 
         /// <summary>
-        /// Recalcula el monto del crédito a partir de los rebajos, intereses, póliza y
-        /// cargos, conservando el ciclo de acercamiento de imgMonto_Click del VB6.
+        /// Aplica el monto aprobado o calcula el crédito para el giro solicitado.
         /// </summary>
         public ErrorDto<CrSeguimientoTramitesRecepcionMontoCalculadoData>
             Cr_SeguimientoTramites_Recepcion_Monto_Calcular(
@@ -21,7 +20,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                 CrSeguimientoTramitesRecepcionMontoCalcularRequest request)
         {
             var result = new CrSeguimientoTramitesRecepcionMontoCalculadoData();
-            string? mensaje = Cr_SeguimientoTramites_Monto_Request_Validar(request);
+            string? mensaje = Cr_SeguimientoTramites_Monto_Request_Validar(request, out string tipo);
             if (!string.IsNullOrWhiteSpace(mensaje))
             {
                 return DbHelper.CreateErrorResponse(mensaje, -2, result);
@@ -31,6 +30,11 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
             {
                 using var conn = DbHelper.OpenConnection(_portalDb, codEmpresa);
                 conn.Open();
+
+                if (tipo == CrSeguimientoTramitesTipoCalculoMonto.MontoAprobado)
+                {
+                    return Cr_SeguimientoTramites_Monto_Aprobado_Obtener(conn, request);
+                }
 
                 CrSeguimientoTramitesMontoCalculoRaw? datos =
                     Cr_SeguimientoTramites_Monto_Datos_Obtener(conn, request);
@@ -54,8 +58,10 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
         }
 
         private static string? Cr_SeguimientoTramites_Monto_Request_Validar(
-            CrSeguimientoTramitesRecepcionMontoCalcularRequest? request)
+            CrSeguimientoTramitesRecepcionMontoCalcularRequest? request,
+            out string tipo)
         {
+            tipo = request?.tipo_calculo?.Trim().ToUpperInvariant() ?? string.Empty;
             if (request is null || request.operacion <= 0)
             {
                 return "Debe indicar la operación.";
@@ -67,11 +73,45 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
             }
 
             // El VB6 sale sin recalcular cuando el combo está en Monto del Crédito.
-            string tipo = request.tipo_calculo.Trim().ToUpperInvariant();
             return tipo is CrSeguimientoTramitesTipoCalculoMonto.MontoGirar
                 or CrSeguimientoTramitesTipoCalculoMonto.GiroCero
+                or CrSeguimientoTramitesTipoCalculoMonto.MontoAprobado
                     ? null
                     : "Debe indicar un tipo de cálculo válido.";
+        }
+
+        private static ErrorDto<CrSeguimientoTramitesRecepcionMontoCalculadoData>
+            Cr_SeguimientoTramites_Monto_Aprobado_Obtener(
+                IDbConnection conn,
+                CrSeguimientoTramitesRecepcionMontoCalcularRequest request)
+        {
+            // El SP devuelve MontoAprobado y resuelve el respaldo con MontoSol.
+            decimal? aprobado = conn.QuerySingleOrDefault<decimal?>(
+                "dbo.spCrd_SGT_Monto_Aprobado",
+                new { Operacion = request.operacion },
+                commandType: CommandType.StoredProcedure);
+
+            var resultado = new CrSeguimientoTramitesRecepcionMontoCalculadoData();
+            if (aprobado is null or <= 0m)
+            {
+                return DbHelper.CreateErrorResponse(
+                    "No se encontró un monto aprobado para la operación.", -2, resultado);
+            }
+
+            resultado.monto = aprobado.Value;
+            resultado.cuota = Cr_SeguimientoTramites_Monto_Cuota_Calcular(request, resultado.monto);
+            return DbHelper.CreateOkResponse(resultado);
+        }
+
+        private static decimal Cr_SeguimientoTramites_Monto_Cuota_Calcular(
+            CrSeguimientoTramitesRecepcionMontoCalcularRequest request,
+            decimal monto)
+        {
+            return MCobroDb.fxCalcula_Cuota(
+                monto,
+                request.plazo,
+                request.tasa,
+                Cr_SeguimientoTramites_Monto_Frecuencia_Normalizar(request.frecuencia_pago));
         }
 
         private CrSeguimientoTramitesRecepcionMontoCalculadoData
@@ -125,11 +165,7 @@ namespace Galileo_API.DataBaseTier.ProGrX.Creditos
                     decimal.Round(monto, 2));
 
                 monto += cargos - cargosPrevios;
-                cuota = MCobroDb.fxCalcula_Cuota(
-                    decimal.Round(monto, 2),
-                    request.plazo,
-                    request.tasa,
-                    Cr_SeguimientoTramites_Monto_Frecuencia_Normalizar(request.frecuencia_pago));
+                cuota = Cr_SeguimientoTramites_Monto_Cuota_Calcular(request, decimal.Round(monto, 2));
             }
 
             return new CrSeguimientoTramitesRecepcionMontoCalculadoData

@@ -191,6 +191,12 @@ namespace Galileo_API.BusinessLogic.ProGrX_EstudioCrd
             return _db.Prea_frmPreaEstudiov2_SubExpedientes_Consultar(codEmpresa, expedientePadre);
         }
 
+        public ErrorDto<List<FrmPreaEstudiov2AvalistaDto>> Prea_frmPreaEstudiov2_Avalistas_Consultar(
+            int codEmpresa, string expedientePadre)
+        {
+            return _db.Prea_frmPreaEstudiov2_Avalistas_Consultar(codEmpresa, expedientePadre);
+        }
+
         /// <summary>
         /// VB6: fxExistenFiadores. Cuenta sub-expedientes (fiadores) registrados
         /// para un expediente principal.
@@ -229,6 +235,10 @@ namespace Galileo_API.BusinessLogic.ProGrX_EstudioCrd
 
             return _db.Prea_frmPreaEstudiov2_Borrar(codEmpresa, codPreanalisis, codPreanalisisRef);
         }
+
+        public ErrorDto<AnalisisSalariosDto> Prea_frmPreaEstudiov2_AnalisisSalarios(
+            int codEmpresa, AnalisisSalariosRequest request)
+            => _db.Prea_frmPreaEstudiov2_AnalisisSalarios(codEmpresa, request);
 
         /// <summary>
         /// Guarda la grilla "Tabla de Salarios" (equivalente a sbSalarios_Guardar en VB6).

@@ -154,15 +154,47 @@ namespace Galileo_API.DataBaseTier.ProGrX_Hipotecario
         /// <returns></returns>
         public ErrorDto<VivDesembolsoHeaderDto> Desembolso_Consultar(int codEmpresa, int operacion)
         {
-            return ExecuteQuery(codEmpresa, cn =>
-            {
-                const string sql = @"EXEC spCRDViviendaDesembolsoCalculo @operacion";
+            return ExecuteQuery(codEmpresa, cn => LeerCalculo(cn, operacion));
+        }
 
-                return cn.QueryFirstOrDefault<VivDesembolsoHeaderDto>(
-                          sql,
-                          new { operacion }
-                      ) ?? new VivDesembolsoHeaderDto();
-            });
+        public static VivDesembolsoHeaderDto LeerCalculo(SqlConnection cn, int operacion, SqlTransaction? tx = null)
+        {
+            var calculo = cn.QueryFirstOrDefault<VivDesembolsoHeaderDto>(
+                "EXEC dbo.spCRDViviendaDesembolsoCalculo @operacion", new { operacion }, tx);
+            if (operacion <= 0 || calculo?.id_solicitud != operacion)
+                throw new InvalidOperationException("No se encontró la operación para el cálculo del desembolso.");
+            return calculo;
+        }
+
+        private static decimal ValidarDisponiblePendiente(
+            SqlConnection cn, int? garantia, int? operacion, decimal? disponibleOriginal, decimal? disponible)
+        {
+            if (disponible is null or < 0)
+                throw new InvalidOperationException("El monto disponible es inválido.");
+
+            const string sql = @"
+                SELECT G.NumeroOperacion
+                FROM dbo.ViviendaGarantia G
+                INNER JOIN dbo.REG_CREDITOS R ON R.ID_SOLICITUD = G.NumeroOperacion
+                WHERE G.IdGarantia = @garantia AND R.ESTADO IN ('A', 'C')
+                  AND (@operacion IS NULL OR G.NumeroOperacion = @operacion)";
+
+            int numero = cn.QueryFirstOrDefault<int?>(sql, new { garantia, operacion })
+                ?? throw new InvalidOperationException("Verifique la garantía y el estado del crédito antes de desembolsar.");
+
+            var calculo = LeerCalculo(cn, numero);
+            return ValidarSaldoOriginal(calculo, disponibleOriginal);
+        }
+
+        private static decimal ValidarSaldoOriginal(VivDesembolsoHeaderDto calculo, decimal? disponibleOriginal)
+        {
+            if (calculo.Bruto is not decimal bruto)
+                throw new InvalidOperationException("La operación no tiene un disponible registrado.");
+            // Los clientes anteriores no enviaban el saldo de la pantalla.
+            if (disponibleOriginal.HasValue &&
+                decimal.Round(bruto - (calculo.IntAcumulado ?? 0), 2) != decimal.Round(disponibleOriginal.Value, 2))
+                throw new InvalidOperationException("El disponible cambió. Actualice la operación antes de continuar.");
+            return bruto;
         }
 
         /// <summary>
@@ -342,16 +374,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Hipotecario
                 }
                 else
                 {
-                    sql = @"
-                SELECT COUNT(*)
-                FROM REG_CREDITOS R
-                INNER JOIN ViviendaDesembolsosDisponible D
-                    ON R.ID_SOLICITUD = D.NumeroOperacion
-                WHERE R.ESTADOSOL = 'F'
-                AND R.ID_SOLICITUD = @Operacion
-                AND R.EMITIR NOT IN ('CK','TE')
-                AND D.Disponible > 0
-            ";
+                    sql = SqlPermiteDesembolsoNuevo;
                 }
 
                 var result = cn.ExecuteScalar<int>(sql, new
@@ -378,48 +401,50 @@ namespace Galileo_API.DataBaseTier.ProGrX_Hipotecario
         /// <returns></returns>
         public ErrorDto<bool> ActivarDesembolsoPendiente(int codEmpresa, ActivarDesembolsoPendienteRequestDto request)
         {
-            var response = new ErrorDto<bool>();
+            return ExecuteQuery(codEmpresa, cn => ActivarPendiente(cn, request));
+        }
 
-            try
-            {
-                using var cn = new SqlConnection(
-                    _portalDb.ObtenerDbConnStringEmpresa(codEmpresa));
+        public static bool ActivarPendiente(SqlConnection cn, ActivarDesembolsoPendienteRequestDto request)
+        {
+            const string pendiente = @"
+                SELECT Monto FROM dbo.ViviendaDesembolsosPendientes
+                WHERE IdGarantia = @garantia AND Linea = @linea AND Tipo = @tipo
+                  AND IdContacto = @contacto AND Estado = 'P'";
+            var monto = cn.QuerySingleOrDefault<decimal?>(pendiente, request)
+                ?? throw new InvalidOperationException("El desembolso ya no está pendiente para ese contacto. Actualice la lista.");
+            var descuento = request.descuento ?? 0;
+            if (descuento < 0 || descuento > monto)
+                throw new InvalidOperationException("El descuento debe estar entre cero y el monto del desembolso pendiente.");
 
-                var p = new DynamicParameters();
+            ValidarDisponiblePendiente(cn, request.garantia, request.operacion, request.disponibleOriginal, request.disponible);
 
-                p.Add("@Contacto", request.contacto);
-                p.Add("@Tipo", request.tipo);
-                p.Add("@Garantia", request.garantia);
-                p.Add("@LineaDesembolso", request.linea);
-                p.Add("@Usuario", request.usuario);
+            var p = new DynamicParameters();
 
-                p.Add("@Descuento", request.descuento, DbType.Decimal, precision: 12, scale: 2);
-                p.Add("@Disponible", request.disponible, DbType.Decimal, precision: 13, scale: 2);
+            p.Add("@Contacto", request.contacto);
+            p.Add("@Tipo", request.tipo);
+            p.Add("@Garantia", request.garantia);
+            p.Add("@LineaDesembolso", request.linea);
+            p.Add("@Usuario", request.usuario);
 
-                p.Add("@FechaCorte", request.fechaCorte);
-                p.Add("@FechaUltimoCorte", request.fechaUltimoCorte);
+            p.Add("@Descuento", descuento, DbType.Decimal, precision: 12, scale: 2);
+            p.Add("@Disponible", request.disponible, DbType.Decimal, precision: 13, scale: 2);
 
-                p.Add("@InteresesActualDias", request.diasActuales);
-                p.Add("@InteresesActualMonto", request.interesesActuales, DbType.Decimal, precision: 12, scale: 2);
+            p.Add("@FechaCorte", request.fechaCorte);
+            p.Add("@FechaUltimoCorte", request.fechaUltimoCorte);
 
-                p.Add("@InteresesAcumDias", request.diasAcumulados);
-                p.Add("@InteresesAcumMonto", request.interesesAcumulados, DbType.Decimal, precision: 12, scale: 2);
+            p.Add("@InteresesActualDias", request.diasActuales);
+            p.Add("@InteresesActualMonto", request.interesesActuales, DbType.Decimal, precision: 12, scale: 2);
 
-                cn.Execute(
-                    "dbo.spCRDViviendaDesembolsoPendienteActiva",
-                    p,
-                    commandType: CommandType.StoredProcedure
-                );
+            p.Add("@InteresesAcumDias", request.diasAcumulados);
+            p.Add("@InteresesAcumMonto", request.interesesAcumulados, DbType.Decimal, precision: 12, scale: 2);
 
-                response.Result = true;
-            }
-            catch (Exception ex)
-            {
-                response.Code = -1;
-                response.Description = ex.Message;
-            }
+            cn.Execute(
+                "dbo.spCRDViviendaDesembolsoPendienteActiva",
+                p,
+                commandType: CommandType.StoredProcedure
+            );
 
-            return response;
+            return true;
         }
 
 
@@ -431,41 +456,26 @@ namespace Galileo_API.DataBaseTier.ProGrX_Hipotecario
         /// <returns></returns>
         public ErrorDto<CambioPendienteResponseDto> Pendiente_Cambiar(int codEmpresa, CambioPendienteRequestDto request)
         {
-            var response = new ErrorDto<CambioPendienteResponseDto>();
+            return ExecuteQuery(codEmpresa, cn => CambiarProfesional(cn, request));
+        }
 
-            try
-            {
-                using var cn = new SqlConnection(
-                    _portalDb.ObtenerDbConnStringEmpresa(codEmpresa));
+        public static CambioPendienteResponseDto CambiarProfesional(SqlConnection cn, CambioPendienteRequestDto request)
+        {
+            const string sql = @"
+                IF NOT EXISTS (
+                    SELECT 1 FROM dbo.ViviendaDesembolsosPendientes P
+                    INNER JOIN dbo.ViviendaContactos C ON C.IdContacto = @contacto
+                        AND C.Estado = 'A' AND C.TipoProfesional = P.Tipo
+                    WHERE P.IdGarantia = @garantia AND P.Linea = @linea AND P.Estado = 'P'
+                        AND P.Tipo = @tipo AND P.Tipo IN ('A', 'I') AND ISNULL(P.IdContacto, 0) <> C.IdContacto
+                )
+                BEGIN
+                    SELECT 0 AS Pass, 'Seleccione otro profesional activo del mismo tipo para el desembolso pendiente.' AS Mensaje;
+                    RETURN;
+                END
+                EXEC dbo.spVivDesembolso_Pendiente_Cambios @garantia, @tipo, @linea, @contacto, @usuario;";
 
-                var sql = @"
-            exec spVivDesembolso_Pendiente_Cambios 
-                @Garantia,
-                @Tipo,
-                @Linea,
-                @Contacto,
-                @Usuario";
-
-                var result = cn.QueryFirst<CambioPendienteResponseDto>(
-                    sql,
-                    new
-                    {
-                        Garantia = request.garantia,
-                        Tipo = request.tipo,
-                        Linea = request.linea,
-                        Contacto = request.contacto,
-                        Usuario = request.usuario
-                    });
-
-                response.Result = result;
-            }
-            catch (Exception ex)
-            {
-                response.Code = -1;
-                response.Description = ex.Message;
-            }
-
-            return response;
+            return cn.QueryFirst<CambioPendienteResponseDto>(sql, request);
         }
 
         /// <summary>
@@ -476,44 +486,49 @@ namespace Galileo_API.DataBaseTier.ProGrX_Hipotecario
         /// <returns></returns>
         public ErrorDto<bool> Pendiente_Agregar(int codEmpresa, AgregarPendienteRequestDto request)
         {
-            var response = new ErrorDto<bool>();
+            return ExecuteQuery(codEmpresa, cn => AgregarPendiente(cn, request));
+        }
 
-            try
-            {
-                using var cn = new SqlConnection(
-                    _portalDb.ObtenerDbConnStringEmpresa(codEmpresa));
+        public static bool AgregarPendiente(SqlConnection cn, AgregarPendienteRequestDto request)
+        {
+            if (request.monto is null or < 1 || string.IsNullOrWhiteSpace(request.beneficiario))
+                throw new InvalidOperationException("Complete el beneficiario y el monto del desembolso.");
 
-                var p = new DynamicParameters();
+            const string seleccion = @"
+                SELECT 1 FROM dbo.ViviendaContactos
+                WHERE IdContacto = @contacto AND Estado = 'A'
+                  AND EXISTS (SELECT 1 FROM dbo.ViviendaTiposDesembolsos WHERE Codigo = @tipoDesembolso AND Estado = 'A')";
+            if (cn.ExecuteScalar<int>(seleccion, request) != 1)
+                throw new InvalidOperationException("Seleccione un contacto y un tipo de desembolso activos.");
 
-                p.Add("@Contacto", request.contacto);
-                p.Add("@IdGarantia", request.garantia);
-                p.Add("@TipoDesembolso", request.tipoDesembolso);
-                p.Add("@Beneficiario", request.beneficiario);
+            var bruto = ValidarDisponiblePendiente(cn, request.garantia, request.operacion, request.disponibleOriginal, request.disponible);
+            var disponible = decimal.Round(bruto - request.monto.Value, 2, MidpointRounding.AwayFromZero);
+            if (disponible < 0 || request.disponible != disponible)
+                throw new InvalidOperationException("El nuevo disponible no corresponde al monto solicitado. Actualice la operación.");
 
-                p.Add("@Monto", request.monto, DbType.Decimal, precision: 12, scale: 2);
+            var p = new DynamicParameters();
 
-                p.Add("@AplicaIntereses", request.aplicaIntereses);
-                p.Add("@Usuario", request.usuario);
+            p.Add("@IdContacto", request.contacto);
+            p.Add("@IdGarantia", request.garantia);
+            p.Add("@TipoDesembolso", request.tipoDesembolso);
+            p.Add("@Beneficiario", request.beneficiario);
 
-                p.Add("@Fecha", request.fecha);
+            p.Add("@Monto", request.monto, DbType.Decimal, precision: 12, scale: 2);
 
-                p.Add("@Disponible", request.disponible, DbType.Decimal, precision: 14, scale: 2);
+            p.Add("@AplicaIntereses", request.aplicaIntereses);
+            p.Add("@Usuario", request.usuario);
 
-                cn.Execute(
-                    "dbo.spCRDVivDesembolsosPendientes_A",
-                    p,
-                    commandType: CommandType.StoredProcedure
-                );
+            p.Add("@Fecha", request.fecha);
 
-                response.Result = true;
-            }
-            catch (Exception ex)
-            {
-                response.Code = -1;
-                response.Description = ex.Message;
-            }
+            p.Add("@Disponible", disponible, DbType.Decimal, precision: 14, scale: 2);
 
-            return response;
+            cn.Execute(
+                "dbo.spCRDVivDesembolsosPendientes_A",
+                p,
+                commandType: CommandType.StoredProcedure
+            );
+
+            return true;
         }
 
         /// <summary>
@@ -563,6 +578,32 @@ namespace Galileo_API.DataBaseTier.ProGrX_Hipotecario
             return response;
         }
 
+        private const string SqlPermiteDesembolsoNuevo = @"
+            SELECT COUNT(*)
+            FROM dbo.REG_CREDITOS R
+            INNER JOIN dbo.ViviendaDesembolsosDisponible D WITH (UPDLOCK)
+                ON R.ID_SOLICITUD = D.NumeroOperacion
+            WHERE R.ID_SOLICITUD = @Operacion AND R.ESTADO IN ('A','C')
+              AND R.ESTADOSOL = 'F' AND R.EMITIR NOT IN ('CK','TE')
+              AND D.Disponible > 0";
+
+        public static void ValidarDesembolsoNuevo(SqlConnection cn, SqlTransaction tx, ViviendaDesembolsoRequestDto request)
+        {
+            int operacion = request.numeroOperacion ?? 0;
+            if (cn.ExecuteScalar<int>(SqlPermiteDesembolsoNuevo, new { operacion }, tx) == 0)
+                throw new InvalidOperationException("La operación no está habilitada para realizar desembolsos.");
+
+            var calculo = LeerCalculo(cn, operacion, tx);
+            decimal bruto = ValidarSaldoOriginal(calculo, request.disponibleOriginal);
+            decimal acumulado = calculo.IntAcumulado ?? 0;
+            decimal pago = (request.monto ?? 0) + (request.interesesActualMonto ?? 0);
+            decimal nuevoDisponible = bruto - pago - (request.aplicaIntereses == 1 ? acumulado : 0);
+            if (request.monto is null or <= 0 || request.interesesActualMonto < 0 ||
+                pago > bruto - acumulado || nuevoDisponible < 0 || request.disponible != nuevoDisponible ||
+                request.detalles.Sum(d => d.monto) != request.monto)
+                throw new InvalidOperationException("Revise el monto del desembolso, sus conceptos y el disponible.");
+        }
+
         /// <summary>
         /// Guarda desembolso
         /// </summary>
@@ -581,7 +622,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Hipotecario
 
             try
             {
-
+                ValidarDesembolsoNuevo(cn, tx, request);
                 var p = new DynamicParameters();
 
                 p.Add("@CodigoDesembolso", request.codigodesembolso, DbType.Int32, ParameterDirection.InputOutput);
@@ -700,6 +741,7 @@ namespace Galileo_API.DataBaseTier.ProGrX_Hipotecario
                            RTRIM(Nombre) AS descripcion
                        FROM ViviendaContactos
                        WHERE Estado = 'A'
+                         AND (@tipo <> 'F' OR TipoContacto = 'F')
                        ORDER BY Nombre
         ";
 
@@ -713,20 +755,21 @@ namespace Galileo_API.DataBaseTier.ProGrX_Hipotecario
         /// </summary>
         /// <param name="codEmpresa"></param>
         /// <returns></returns>
-        public ErrorDto<List<DropDownListaGenericaModel>> TiposDesembolso_Listar(int codEmpresa)
+        public ErrorDto<List<ConceptoApiDto>> TiposDesembolso_Listar(int codEmpresa)
         {
             return ExecuteQuery(codEmpresa, cn =>
             {
                 const string sql = @"
             SELECT 
                 RTRIM(Codigo) AS item,
-                RTRIM(Descripcion) AS descripcion
+                RTRIM(Descripcion) AS descripcion,
+                ISNULL(AplicaInteres, 0) AS aplicaIntereses
             FROM ViviendaTiposDesembolsos
             WHERE Estado = 'A'
             ORDER BY Codigo
         ";
 
-                return cn.Query<DropDownListaGenericaModel>(sql).ToList();
+                return cn.Query<ConceptoApiDto>(sql).ToList();
             });
         }
 

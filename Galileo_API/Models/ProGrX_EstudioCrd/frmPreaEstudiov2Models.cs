@@ -148,17 +148,16 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public bool poliza_desempleo { get; set; }
 
         /// <summary>
-        /// "monto" cuando el disparo equivale al Case "txtMonto" de VB6 (sbCalcularCuota,
-        /// frmPreaEstudiov2.frm ~línea 14879) — el único caso que re-deriva Tasa/Plazo desde
-        /// el catálogo (dbo.fxCrdCatalogoRango) y aplica bono de membresía. Cualquier otro
-        /// valor (o vacío) se comporta como los casos "txtPlazo"/"txtTasa": solo recalcula
-        /// Cuota/Pólizas/Compromiso con los valores tal cual llegan, sin tocar Tasa/Plazo.
+        /// "monto" propone el máximo permitido. Los demás orígenes conservan el plazo
+        /// elegido dentro del límite y calculan la tasa según el plazo efectivo.
         /// </summary>
         public string origen { get; set; } = string.Empty;
 
         public string linea { get; set; } = string.Empty;
         public string destino { get; set; } = string.Empty;
         public string garantia { get; set; } = string.Empty;
+        public string? garantia_fondo { get; set; }
+        public string? contrato { get; set; }
         public string cedula { get; set; } = string.Empty;
 
         /// <summary>Estado del expediente (columna Estado, un carácter). El bono de
@@ -172,6 +171,8 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
     {
         public decimal tasa { get; set; }
         public int plazo { get; set; }
+        /// <summary>Máximo efectivo en meses. Nulo si faltan datos, cero si no hay plazo disponible.</summary>
+        public int? plazo_maximo { get; set; }
         public decimal cuota { get; set; }
         public decimal compromiso { get; set; }
         public decimal monto_poliza_vida { get; set; }
@@ -286,8 +287,46 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public string cic_nivel_historico { get; set; } = string.Empty;
     }
 
+    public sealed class PeriodoTresPagosDto
+    {
+        public DateTime inicio { get; set; }
+        public DateTime corte { get; set; }
+    }
+
+    public sealed class AnalisisSalariosRequest
+    {
+        public string cod_preanalisis { get; set; } = string.Empty;
+        public int? componente_adicional_id { get; set; }
+        public decimal? salario_referencia { get; set; }
+        public List<FrmPreaEstudiov2SalarioDetalleDto> tabla_salarios { get; set; } = [];
+    }
+
+    public sealed record EstadisticaSalariosDto(decimal promedio, decimal desviacion,
+        decimal coeficiente, bool irregular);
+
+    public sealed record MesAnalisisSalariosDto(DateTime fecha, bool tres_pagos,
+        decimal salario_calculo, decimal ca_neto, bool justificado);
+
+    public sealed class AnalisisSalariosDto
+    {
+        public List<MesAnalisisSalariosDto> meses { get; init; } = [];
+        public EstadisticaSalariosDto? componentes { get; init; }
+        public EstadisticaSalariosDto? salarios { get; init; }
+        public bool cumple_seis_meses { get; init; }
+        public decimal base_ca { get; init; }
+        public decimal porcentaje { get; init; }
+        public decimal monto_ca { get; init; }
+        public decimal variacion_permitida { get; init; }
+        public decimal salario_referencia { get; init; }
+        public int inferiores_al_limite { get; init; }
+        public int iguales_o_superiores { get; init; }
+        public bool? salario_permitido { get; init; }
+    }
+
     public class FrmPreaEstudiov2SalariosDto
     {
+        public bool analisis_automatico { get; set; }
+        public List<PeriodoTresPagosDto> periodos_tres_pagos { get; set; } = [];
         public string tipo_salario { get; set; } = string.Empty;
         public DateTime? corte_colilla { get; set; }
         public decimal salario_devengado { get; set; }
@@ -325,6 +364,10 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public int mes { get; set; }
         public decimal salario_rh { get; set; }
         public decimal ca { get; set; }
+        // null conserva la selección automática de la institución.
+        public bool? tres_pagos { get; set; }
+        public decimal monto_aguinaldo_escolar { get; set; }
+        public bool ind_justificacion { get; set; }
     }
 
     public class FrmPreaEstudiov2ExtraDto
@@ -343,13 +386,30 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public int dias { get; set; }
     }
 
+    /// <summary>Datos compartidos por la consulta y el guardado de la liquidez del fiador.</summary>
+    public interface ILiquidezPreanalisis
+    {
+        decimal salario_liquido { get; }
+        decimal refundiciones_cuota { get; }
+        decimal desembolsos_cuota { get; }
+        decimal fianzas { get; }
+        decimal liquidez_sin_fianzas { get; set; }
+        decimal liquidez_con_fianzas { get; set; }
+        decimal liquidez_sin_fianzas_comp { get; set; }
+        decimal liquidez_con_fianzas_comp { get; set; }
+        decimal liquidez_sin_fianzas_porc { get; set; }
+        decimal liquidez_con_fianzas_porc { get; set; }
+        decimal liquidez_sin_fianzas_comp_porc { get; set; }
+        decimal liquidez_con_fianzas_comp_porc { get; set; }
+    }
+
     /// <summary>
     /// Pestaña "Resumen" (tcMain.Item(6)). Todos los campos vienen directamente del
     /// mismo recordset de spCRDPreaPREANALISIS_T usado para cargar el resto del
     /// formulario (frmPreaEstudiov2.frm, sbLigarDatos ~línea 10788-10963), salvo
     /// donde se indique lo contrario. No existe SP propio para esta pestaña.
     /// </summary>
-    public class FrmPreaEstudiov2ResumenDto
+    public class FrmPreaEstudiov2ResumenDto : ILiquidezPreanalisis
     {
         /// <summary>rs!SALARIO_REAL.</summary>
         public decimal salario_real { get; set; }
@@ -393,6 +453,8 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public decimal refundiciones { get; set; }
         /// <summary>rs!REFUNDICIONES_CUOTA (txtRefundiciones.ToolTipText en VB6).</summary>
         public decimal refundiciones_cuota { get; set; }
+        /// <summary>Mora guardada en el estudio incluso si no se abre la pestaña de refundiciones.</summary>
+        public decimal refundiciones_mora { get; set; }
         /// <summary>rs!DESEMBOLSOS.</summary>
         public decimal desembolsos { get; set; }
         /// <summary>rs!DESEMBOLSOS_CUOTA (txtDesembolsos.ToolTipText en VB6).</summary>
@@ -456,6 +518,7 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public List<FrmPreaEstudiov2DropdownDto> divisas { get; set; } = [];
         public List<FrmPreaEstudiov2DropdownDto> tipos_documento { get; set; } = [];
         public List<FrmPreaEstudiov2DropdownDto> tipos_salario { get; set; } = [];
+        public bool analisis_automatico { get; set; }
         public List<FrmPreaEstudiov2DropdownDto> componentes_adicionales { get; set; } = [];
         public List<FrmPreaEstudiov2DropdownDto> comites { get; set; } = [];
         public List<FrmPreaEstudiov2DropdownDto> deducciones { get; set; } = [];
@@ -507,7 +570,7 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public List<FrmPreaEstudiov2DropdownDto> cph { get; set; } = [];
         /// <summary>Monto máximo de la línea (MAX(hasta) de Rangos). 0 si la línea no tiene rangos.</summary>
         public decimal monto_maximo { get; set; }
-        /// <summary>Plazo máximo de la línea (MAX(hasta) de Rangos_plazo).</summary>
+        /// <summary>Plazo máximo de la línea o del tramo que corresponde al monto del expediente.</summary>
         public decimal plazo_maximo { get; set; }
         /// <summary>Tasa configurada en el catálogo para el monto del expediente (solo en la carga). 0 = sin tope.</summary>
         public decimal tasa_linea { get; set; }
@@ -598,6 +661,16 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public List<string> sub_expedientes { get; set; } = [];
     }
 
+    public sealed class FrmPreaEstudiov2AvalistaDto
+    {
+        public string cod_preanalisis { get; set; } = string.Empty;
+        public string cedula { get; set; } = string.Empty;
+        public string nombre { get; set; } = string.Empty;
+        public int? plazo_pension_meses { get; set; }
+        public decimal? salario_devengado { get; set; }
+        public decimal? salario_liquido { get; set; }
+    }
+
     /// <summary>
     /// Genera/valida el número de un nuevo sub-expediente (fiador) para un expediente
     /// dado. VB6: EXEC spCrd_Prea_Expediente_Numero '&lt;expediente&gt;', 'S'.
@@ -618,6 +691,7 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         /// F01-F07). VB6: cboGarantia_Click consulta esto por separado; aquí se trae junto
         /// con el resto del catálogo para evitar un roundtrip extra.</summary>
         public string? formulario { get; set; }
+        public decimal? monto_maximo { get; set; }
 
         /// <summary>Solo poblado para el catálogo de tipos de salario.
         /// VB6: frmPreaEstudiov2.frm línea 10466 — indica si el campo Base (EXTRAS_FIJAS)
@@ -629,7 +703,7 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
 
     #region Guardar
 
-    public class FrmPreaEstudiov2GuardarRequest
+    public class FrmPreaEstudiov2GuardarRequest : ILiquidezPreanalisis
     {
         public string usuario { get; set; } = string.Empty;
         public string cod_preanalisis { get; set; } = string.Empty;
@@ -995,6 +1069,7 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
 
     public class FrmPreaEstudiov2CreditosResponse
     {
+        public decimal? monto_fianza_cruzada { get; set; }
         public List<FrmPreaEstudiov2CreditoTransitoDto> cancelados { get; set; } = [];
         public List<FrmPreaEstudiov2CreditoTransitoDto> por_cobrar { get; set; } = [];
         public decimal total_cancelados { get; set; }
@@ -1005,6 +1080,7 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
     {
         public int id_solicitud { get; set; }
         public string detalle { get; set; } = string.Empty;
+        public bool automatica { get; set; }
         [System.Text.Json.Serialization.JsonRequired]
         public decimal cuota { get; set; }
     }
@@ -1089,8 +1165,9 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public decimal mora_iva { get; set; }
         /// <summary>Fecha de cálculo.</summary>
         public DateTime? FechaCalculo { get; set; }
-        /// <summary>No bloqueado.</summary>
-        public int NO_BLOQUEO { get; set; }
+        /// <summary>El SP devuelve 0 para refundición completa y 1 para solo mora.</summary>
+        [System.Text.Json.Serialization.JsonPropertyName("no_bloqueo")]
+        public int NO_BLOQUEO { get; set; } = 1;
     }
 
     public class FrmPreaEstudiov2RefundicionToggleRequest
@@ -1103,6 +1180,7 @@ namespace Galileo_API.Models.ProGrX_EstudioCrd
         public bool aplica { get; set; }
         [System.Text.Json.Serialization.JsonRequired]
         public bool apl_mora { get; set; }
+        public DateTime? fecha_formaliza { get; set; }
     }
 
     public class FrmPreaEstudiov2RefundicionesSeleccionRequest : FrmPreaEstudiov2RefundicionesActualizarRequest
