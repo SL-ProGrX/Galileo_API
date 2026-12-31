@@ -20,8 +20,10 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
             const string sqlInsert = @"
                 INSERT INTO AFI_BENE_REGISTRO_REQUISITOS
                     ([COD_BENEFICIO],[CONSEC],[COD_REQUISITO],[REGISTRO_FECHA],[REGISTRO_USUARIO])
-                VALUES
-                    (@codBeneficio,@consec,@codRequisito,GETDATE(),@usuario)";
+                SELECT @codBeneficio,@consec,@codRequisito,GETDATE(),@usuario
+                 WHERE NOT EXISTS (SELECT 1 FROM AFI_BENE_REGISTRO_REQUISITOS WITH (UPDLOCK, HOLDLOCK)
+                                    WHERE COD_BENEFICIO = @codBeneficio AND CONSEC = @consec
+                                      AND COD_REQUISITO = @codRequisito)";
 
             var result = DbHelper.WithConn(CreatePortalDb(), requisito.codCliente, connection =>
                 connection.Execute(sqlInsert, new
@@ -37,8 +39,12 @@ namespace Galileo.DataBaseTier.ProGrX_Beneficios
                 return new ErrorDto { Code = -1, Description = "BeneRegistroRequisitos_Guardar: " + result.Description };
             }
 
-            RegistrarBitacora(requisito.codCliente, requisito.cod_beneficio, requisito.consec, requisito.usuario,
-                $"Se cargo Requisito COD: [{requisito.cod_requisito}]");
+            // Cada adjunto nuevo vuelve a llamar aquí: si el requisito ya estaba registrado no se repite.
+            if (result.Result > 0)
+            {
+                RegistrarBitacora(requisito.codCliente, requisito.cod_beneficio, requisito.consec, requisito.usuario,
+                    $"Se cargo Requisito COD: [{requisito.cod_requisito}]");
+            }
 
             return new ErrorDto { Code = result.Code, Description = result.Description };
         }

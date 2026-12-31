@@ -19,6 +19,35 @@ namespace Galileo.Models.GA
         public string registrousuario { get; set; } = string.Empty;
         public string empresaid { get; set; } = string.Empty;
         public string enable { get; set; } = string.Empty;
+        public string? notas { get; set; }
+        /// <summary>Solo en respaldos: FileId que tenía en GA_Files.</summary>
+        public long? fileidoriginal { get; set; }
+    }
+
+    public class GaDocumentoMovimientoRequest
+    {
+        public long? fileid { get; set; }
+        public string usuario { get; set; } = string.Empty;
+    }
+
+    public class GaDocumentoBitacoraDto
+    {
+        public long logid { get; set; }
+        public string movtypeid { get; set; } = string.Empty;
+        public string detalle { get; set; } = string.Empty;
+        public DateTime? registrofecha { get; set; }
+        public string registrousuario { get; set; } = string.Empty;
+    }
+
+    public class GaAlmacenamientoDto
+    {
+        public string descripcion { get; set; } = string.Empty;
+        public int cantidadarchivos { get; set; }
+        public decimal? contrato_mb { get; set; }
+        public decimal? tamano_mb { get; set; }
+        public decimal? disponible_mb { get; set; }
+        public DateTime? actualizado { get; set; }
+        public DateTime? contratovence { get; set; }
     }
 
     public class TiposDocumentosArchivosDto
